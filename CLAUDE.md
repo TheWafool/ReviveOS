@@ -27,4 +27,5 @@ Own Linux distro (not an Arch or NixOS fork). Goal: the PC never freezes, any ap
 ## Status
 - Anti-choke experiment: passed (`experiments/anti-choke/`).
 - Nixpkgs outside NixOS (`experiments/nix-apps/`): both GPUs work once `/run/opengl-driver` links to Nix's Mesa, and Claude Code starts. Steam needs `/etc/zoneinfo` to exist.
-- Now: check that Steam, Vinegar and graphics run from Nixpkgs outside NixOS.
+- Steam and Roblox Studio (Vinegar) both reach their login screens from Nixpkgs. Nixpkgs is locked in.
+- Next: milestone plan, then boot a terminal system in a VM.
