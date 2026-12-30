@@ -158,6 +158,7 @@ impl System {
         )?;
         self.merge(&find("etc/xdg"), &sw.join("etc/xdg"), &[])?;
         self.merge(&find("lib/locale"), &sw.join("lib/locale"), &[])?;
+        self.merge(&find("lib/firmware"), &sw.join("lib/firmware"), &[])?;
 
         // Everything systemd and udev read at runtime, gathered from all packages.
         let run = tmp.join("run");
@@ -277,10 +278,21 @@ impl System {
             if is_dir(&found[0]) && (found.len() > 1 || open) {
                 self.merge(&found, &to, &[])?;
             } else {
-                symlink(&found[0], &to)?;
+                symlink(self.alias(&found[0]).unwrap_or(found[0].clone()), &to)?;
             }
         }
         Ok(())
+    }
+
+    /// Services can have second names: links to another file in the same folder. They have
+    /// to stay that way, or systemd takes them for two separate services.
+    fn alias(&self, path: &Path) -> Option<PathBuf> {
+        let unit = [".service", ".socket", ".target", ".timer", ".path"];
+        let name = path.file_name()?.to_str()?;
+        let to = fs::read_link(self.at(path)).ok()?;
+        let other = to.file_name()?.to_str()?;
+        (to.components().count() == 1 && other != name && unit.iter().any(|u| name.ends_with(u)))
+            .then(|| to.clone())
     }
 
     /// Removes old versions but keeps the current one, the newest few and `also`.

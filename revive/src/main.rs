@@ -11,7 +11,7 @@ const HELP: &str = "revive: repair and look after this system
   revive undo        go back to an earlier version
   revive check       find and fix damaged packages and settings
   revive ai          ask the small AI helper
-  revive wifi        connect to Wi-Fi (rescue system)
+  revive wifi        connect to Wi-Fi
   revive setup       install ReviveOS (rescue system)
   revive rescue      restart into the rescue system
 

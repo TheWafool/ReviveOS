@@ -363,6 +363,14 @@ fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
         fs::write(to.join(name), text)?;
     }
 
+    // Which Wi-Fi channels are allowed in which country.
+    for f in ["regulatory.db", "regulatory.db.p7s"] {
+        fs::copy(
+            Path::new(text(&r["regdb"])?).join("lib/firmware").join(f),
+            root.join("lib/firmware").join(f),
+        )?;
+    }
+
     println!("Compressing");
     let image = work.join("rescue.sqfs");
     let (from, to_image) = (root.to_string_lossy(), image.to_string_lossy());

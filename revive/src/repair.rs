@@ -45,8 +45,8 @@ pub fn menu() -> Result<()> {
             "copy your files to another drive",
             rescue_files,
         ));
-        items.push(("Wi-Fi", "connect to a wireless network", net::wifi));
     }
+    items.push(("Wi-Fi", "connect to a wireless network", net::wifi));
     items.push((
         "Ask for help",
         "a small AI helper, for what the rest cannot fix",

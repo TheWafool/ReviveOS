@@ -21,7 +21,7 @@ start)
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
     -drive "if=pflash,format=raw,file=$d/vars.fd" \
     -drive "file=$d/disk.qcow2,if=none,id=hd,discard=unmap,cache=writeback" -device "${DISK:-nvme},drive=hd,serial=test,bootindex=2" \
-    "${media[@]}" -nic "user,model=${NET:-e1000e}" -device virtio-rng-pci \
+    "${media[@]}" -netdev user,id=n0 -device "${NET:-e1000e},netdev=n0,id=nic0" -rtc "base=${CLOCK:-utc}" -device virtio-rng-pci \
     -smbios "type=11,value=io.systemd.stub.kernel-cmdline-extra=console=tty0 console=ttyS0 ${EXTRA:-}" \
     -chardev "socket,id=s,path=$d/serial,server=on,wait=off,logfile=$d/log" -serial chardev:s \
     -monitor "unix:$d/mon,server=on,wait=off"
@@ -77,6 +77,21 @@ until([b"password for"], 10); s.sendall(sys.argv[3].encode() + b"\r")
 until([b"# "], 10); print("logged in")
 P
   ;;
+talk)                                        # talk NAME EXPECT SEND [EXPECT SEND]...: \\r is Enter
+  python3 - "$d/serial" "${@:3}" <<'P'
+import re, socket, sys, time
+s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.settimeout(0.3); steps = sys.argv[2:]; buf = ""
+for want, send in zip(steps[::2], steps[1::2] + [""]):
+    end = time.time() + 60
+    while want not in buf:
+        if time.time() > end: print(buf[-1500:]); raise SystemExit(f"never saw: {want}")
+        try: buf += re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", s.recv(65536).decode(errors="replace"))
+        except TimeoutError: pass
+    print("saw:", want); buf = buf.split(want, 1)[1] if want else buf; time.sleep(0.4)
+    s.sendall(send.replace("\\r", "\r").encode())
+P
+  ;;
+net) mon "set_link n0 $3" ;;                 # net NAME off|on
 shot) mon "screendump $d/s.ppm"; sleep 0.5; magick "$d/s.ppm" -resize 1000x "$3" ;;
 keys) shift 2; for k; do mon "sendkey $k"; sleep 0.12; done ;;
 log) sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$d/log" | tail -"${3:-40}" ;;

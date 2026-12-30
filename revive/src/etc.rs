@@ -358,6 +358,17 @@ pub fn add_units(run: &Path) -> Result<()> {
     )?;
     let tmp = run.join("tmpfiles.d");
     fs::create_dir_all(&tmp)?;
+    // These fill /etc with files that Revive or NetworkManager look after.
+    for f in [
+        "etc.conf",
+        "systemd-resolve.conf",
+        "provision.conf",
+        "20-systemd-ssh-generator.conf",
+        "20-systemd-shell-extra.conf",
+    ] {
+        crate::store::remove(&tmp.join(f))?;
+        fs::write(tmp.join(f), "")?;
+    }
     fs::write(
         tmp.join("revive.conf"),
         "d /var/lib/revive 0755 root root -\nd /var/lib/NetworkManager 0700 root root -\nd /etc/NetworkManager/system-connections 0700 root root -\nd /run/dbus 0755 root root -\n",

@@ -23,13 +23,14 @@ in
       p.gnutar p.gzip p.xz.bin p.bzip2.bin p.zstd.bin p.less p.nano p.which p.file
       p.procps p.iproute2 p.iputils p.kmod p.kbd p.ncurses
       p.btrfs-progs p.dosfstools p.efibootmgr p.pciutils p.usbutils
-      p.dbus p.networkmanager p.wpa_supplicant p.linux-pam p.curl.bin p.man-db
+      p.dbus p.networkmanager p.wpa_supplicant p.linux-pam p.curl.bin p.man-db p.wireless-regdb
     ]);
   };
   rescue = {
     kernel = path rescueKernel;
     modules = path rescueKernel.modules;
     firmware = path p.linux-firmware;
+    regdb = path p.wireless-regdb;
     busybox = path p.pkgsStatic.busybox;
     tzdata = path p.tzdata;
     stub = path p.systemd;
@@ -39,4 +40,5 @@ in
     ];
   };
   tools = map path [ p.xorriso p.squashfsTools p.musl.dev ];
+  wifiTest = map path [ p.hostapd p.iw p.iproute2 ];
 }

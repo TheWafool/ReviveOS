@@ -28,6 +28,7 @@ const ROOT_PROGRAMS: [&str; 12] = [
 fn usual_links(root: &Path) -> Result<()> {
     for d in [
         "usr",
+        "lib",
         "usr/local/bin",
         "usr/local/share",
         "lib64",
@@ -49,6 +50,7 @@ fn usual_links(root: &Path) -> Result<()> {
         ("usr/bin", "/run/current-system/sw/bin"),
         ("usr/sbin", "/run/current-system/sw/bin"),
         ("usr/share", "/run/current-system/sw/share"),
+        ("lib/firmware", "/run/current-system/sw/lib/firmware"),
         ("bin", "usr/bin"),
         ("sbin", "usr/bin"),
         (
@@ -63,6 +65,11 @@ fn usual_links(root: &Path) -> Result<()> {
             Err(_) if fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) => {}
             _ => relink(Path::new(to), &path)?,
         }
+    }
+    // NetworkManager writes this file. A link to a service we do not run would stop it.
+    let dns = root.join("etc/resolv.conf");
+    if fs::read_link(&dns).is_ok_and(|t| t.to_string_lossy().contains("systemd/resolve")) {
+        store::remove(&dns)?;
     }
     Ok(())
 }
