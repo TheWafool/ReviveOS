@@ -611,6 +611,7 @@ fn find_and_fix(
 
 /// Step 2: everything the user changed about how the system starts.
 fn set_all_aside(root: &Path) -> Result<Vec<String>> {
+    let edited = etc::sync(root)?;
     let mut done = Vec::new();
     let mut all: Vec<String> = [
         "systemd/system",
@@ -636,15 +637,23 @@ fn set_all_aside(root: &Path) -> Result<Vec<String>> {
     .map(String::from)
     .to_vec();
     all.extend(
-        etc::sync(root)?
-            .into_iter()
-            .filter(|f| !["hosts", "revive/revive.conf"].contains(&&**f)),
+        edited
+            .iter()
+            .filter(|f| !["hosts", "revive/revive.conf"].contains(&f.as_str()))
+            .cloned(),
     );
     for f in all {
         let path = root.join("etc").join(&f);
         let empty = fs::read_dir(&path).is_ok_and(|mut d| d.next().is_none())
             || fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() == 0);
-        let ours = etc::ships(&f) && !etc::sync(root)?.contains(&f);
+        // Files we ship that nobody edited are not the user's settings.
+        let default = |n: &str| etc::ships(n) && !edited.iter().any(|e| e == n);
+        let ours = match fs::read_dir(&path) {
+            Ok(d) => d
+                .flatten()
+                .all(|e| default(&format!("{f}/{}", e.file_name().to_string_lossy()))),
+            Err(_) => default(&f),
+        };
         if !empty && !ours && set_aside(root, &format!("etc/{f}"))? {
             done.push(format!("set aside your own settings in /etc/{f}"));
         }

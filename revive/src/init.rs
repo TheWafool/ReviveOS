@@ -251,11 +251,8 @@ pub fn modprobe(args: &[String]) -> Result<()> {
 
 /// Runs as the first program of the installed system, then becomes systemd.
 pub fn activate_boot(number: u32) -> ! {
-    if !crate::auto::count_start(Path::new("/")).unwrap_or(true) && !boot::on_trial() {
-        eprintln!("The last three starts never finished.");
-        crate::auto::record_failure("the last three starts never finished");
-        boot::give_up();
-    }
+    // Counted first, so that a hang in the next steps counts too.
+    let finished = crate::auto::count_start(Path::new("/")).unwrap_or(true);
     let mut problem = None;
     if let Err(e) = activate::at_boot(number) {
         // Keep going: a system with a small problem beats one that does not start.
@@ -266,6 +263,11 @@ pub fn activate_boot(number: u32) -> ! {
         && let Ok(mut f) = File::create("/run/revive-problem")
     {
         let _ = writeln!(f, "{p}");
+    }
+    if !finished && !boot::on_trial() {
+        eprintln!("The last three starts never finished.");
+        crate::auto::record_failure("the last three starts never finished");
+        boot::give_up();
     }
     let systemd = "/run/current-system/systemd/lib/systemd/systemd";
     let e = Command::new(systemd).env_clear().exec();
