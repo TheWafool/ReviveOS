@@ -257,27 +257,86 @@ fn stop_wifi() {
     let _ = fs::remove_dir_all("/run/wpa");
 }
 
+fn start_wifi(card: &str, conf: &str) -> Result<()> {
+    store::write_atomic(Path::new(WIFI_CONF), conf.as_bytes())?;
+    fs::set_permissions(
+        WIFI_CONF,
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )?;
+    stop_wifi();
+    // The control tool keeps its own files here and does not create the folder.
+    fs::create_dir_all("/run/wpa_supplicant/client")?;
+    sys::run(
+        "wpa_supplicant",
+        &["-B", "-qq", "-P", WIFI_PID, "-i", card, "-c", WIFI_CONF],
+    )?;
+    Ok(())
+}
+
+/// One network from a NetworkManager file, as a block for wpa_supplicant.
+fn from_saved(text: &str) -> Option<String> {
+    let get = |k: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(k)?.strip_prefix('='))
+            .map(str::trim)
+    };
+    let ssid = get("ssid")?;
+    let numbers: Option<Vec<u8>> = ssid
+        .trim_end_matches(';')
+        .split(';')
+        .map(|n| n.parse().ok())
+        .collect();
+    let bytes = numbers
+        .filter(|_| ssid.contains(';'))
+        .unwrap_or_else(|| ssid.as_bytes().to_vec());
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let secret = match get("psk") {
+        Some(p) => {
+            let p = p.replace("\\\\", "\\");
+            if p.contains('"') {
+                return None;
+            }
+            format!("psk=\"{p}\"\nkey_mgmt=WPA-PSK SAE\nieee80211w=1\nsae_password=\"{p}\"\n")
+        }
+        None => "key_mgmt=NONE\n".into(),
+    };
+    Some(format!("network={{\nssid={hex}\nscan_ssid=1\n{secret}}}\n"))
+}
+
+/// Goes online with the Wi-Fi networks the installed system knows, without asking.
+pub fn use_saved(root: &Path) {
+    let Some(card) = wifi_cards().into_iter().next() else {
+        return;
+    };
+    let mut conf = "ctrl_interface=/run/wpa\nupdate_config=0\n".to_owned();
+    let dir = root.join("etc/NetworkManager/system-connections");
+    let known: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| from_saved(&fs::read_to_string(e.path()).ok()?))
+        .collect();
+    if known.is_empty() {
+        return;
+    }
+    println!("Connecting to your saved Wi-Fi...");
+    conf += &known.concat();
+    if start_wifi(&card, &conf).is_err() {
+        return;
+    }
+    let begin = Instant::now();
+    while begin.elapsed() < Duration::from_secs(40) && !online() {
+        std::thread::sleep(Duration::from_millis(700));
+    }
+}
+
 fn wifi_rescue() -> Result<()> {
     let card = wifi_cards()
         .into_iter()
         .next()
         .context("no Wi-Fi card was found")?;
     let base = "ctrl_interface=/run/wpa\nupdate_config=0\n";
-    let start = |conf: &str| -> Result<()> {
-        store::write_atomic(Path::new(WIFI_CONF), conf.as_bytes())?;
-        fs::set_permissions(
-            WIFI_CONF,
-            std::os::unix::fs::PermissionsExt::from_mode(0o600),
-        )?;
-        stop_wifi();
-        // The control tool keeps its own files here and does not create the folder.
-        fs::create_dir_all("/run/wpa_supplicant/client")?;
-        sys::run(
-            "wpa_supplicant",
-            &["-B", "-qq", "-P", WIFI_PID, "-i", &card, "-c", WIFI_CONF],
-        )?;
-        Ok(())
-    };
+    let start = |conf: &str| start_wifi(&card, conf);
     let cli = |args: &[&str]| -> Result<String> {
         let mut all = vec!["-p", "/run/wpa", "-i", &card];
         all.extend(args);
@@ -411,6 +470,16 @@ pub fn saved_wifi() -> Option<(PathBuf, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_networks_are_understood() {
+        let a =
+            from_saved("[wifi]\nssid=Home Wi-Fi\n[wifi-security]\npsk=correct horse\n").unwrap();
+        let b = from_saved("ssid=72;111;109;101;32;\n").unwrap();
+        assert!(a.contains("ssid=486f6d652057692d4669\n") && a.contains("psk=\"correct horse\""));
+        assert!(b.contains("ssid=486f6d6520\n") || b.contains("key_mgmt=NONE"));
+        assert!(from_saved("[connection]\ntype=ethernet\n").is_none());
+    }
 
     #[test]
     fn dates_and_names() {

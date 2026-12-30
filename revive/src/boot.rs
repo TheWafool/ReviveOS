@@ -497,7 +497,8 @@ pub fn on_trial() -> bool {
 
 /// What to do when the system cannot start: the previous system or the rescue system.
 pub fn give_up() {
-    let wait = if on_trial() {
+    // While a repair is being tested, the rescue system wants to know that it failed.
+    let wait = if on_trial() && !crate::auto::pending() {
         eprintln!("This new system is not working. Restarting to go back to the last good one.");
         4
     } else {
@@ -524,6 +525,15 @@ pub fn next_start(entry: &str) -> Result<()> {
     data.extend(entry.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
     fs::write(dir.join(format!("LoaderEntryOneShot-{LOADER_GUID}")), data)
         .context("saving the choice in firmware")
+}
+
+/// Makes the PC start from its own disk next time, even with the USB drive still in.
+pub fn start_disk_next() {
+    let list = sys::run("efibootmgr", &[]).unwrap_or_default();
+    let ours = list.lines().find(|l| l.contains("ReviveOS"));
+    if let Some(id) = ours.and_then(|l| l.strip_prefix("Boot")?.get(..4)) {
+        let _ = sys::run("efibootmgr", &["-q", "-n", id]);
+    }
 }
 
 /// Adds "ReviveOS" to the firmware's own boot list. Not fatal: BOOTX64.EFI also works.

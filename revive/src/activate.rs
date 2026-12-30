@@ -96,6 +96,7 @@ fn runtime_links(sys: &System, number: u32) -> Result<()> {
     for (name, link) in [
         ("systemd/system", "/run/systemd/system"),
         ("systemd/user", "/run/systemd/user"),
+        ("systemd/system.conf.d", "/run/systemd/system.conf.d"),
         ("tmpfiles.d", "/run/tmpfiles.d"),
         ("sysusers.d", "/run/sysusers.d"),
         ("sysctl.d", "/run/sysctl.d"),
@@ -117,7 +118,8 @@ pub fn at_boot(number: u32) -> Result<()> {
     relink(&dir, Path::new("/run/current-system"))?;
     relink(&dir, Path::new("/run/booted-system"))?;
     // Each step on its own, so one failure does not skip the rest.
-    let steps: [(&str, Result<()>); 8] = [
+    let steps: [(&str, Result<()>); 9] = [
+        ("vital files", crate::auto::heal(Path::new("/"))),
         ("machine id", machine_id(Path::new("/"))),
         ("usual folders", usual_links(Path::new("/"))),
         ("settings", etc::sync(Path::new("/")).map(|_| ())),
@@ -234,16 +236,19 @@ pub fn boot_ok() -> Result<()> {
     if let Ok(p) = fs::read_to_string("/run/revive-problem") {
         eprintln!("problem during start: {}", p.trim());
     }
-    for unit in [
-        "dbus.service",
-        "systemd-logind.service",
-        "NetworkManager.service",
-    ] {
-        sys::run("systemctl", &["is-active", unit])
-            .with_context(|| format!("{unit} is not running"))?;
+    let bad = crate::auto::started()?;
+    if bad.is_empty() {
+        fs::write("/run/revive-started", "")?;
+        return Ok(());
     }
-    fs::write("/run/revive-started", "")?;
-    Ok(())
+    let why = format!("not running: {}", bad.join(", "));
+    // A new or just repaired system goes back at once. One that worked before stays up,
+    // because it may still be useful, and says at the login screen what to do.
+    if crate::boot::on_trial() || crate::auto::pending() {
+        crate::auto::record_failure(&why);
+        crate::boot::give_up();
+    }
+    anyhow::bail!(why)
 }
 
 /// Copies only the firmware this PC's devices ask for. Returns how many files.

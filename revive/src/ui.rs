@@ -123,6 +123,38 @@ pub fn confirm(question: &str) -> Result<bool> {
     Ok(matches!(a.to_lowercase().as_str(), "y" | "yes"))
 }
 
+/// Counts down and returns true, or false if Esc was pressed. Only Esc, because the
+/// terminal itself can send other events right after a start.
+pub fn countdown(text: &str, seconds: u64) -> Result<bool> {
+    use crossterm::event::{Event, KeyCode, poll, read};
+    use std::time::{Duration, Instant};
+    println!("{text}");
+    let tty = io::stdin().is_terminal();
+    if tty {
+        crossterm::terminal::enable_raw_mode()?;
+    }
+    let begin = Instant::now();
+    let mut go = true;
+    while go && begin.elapsed().as_secs() < seconds {
+        print!(
+            "\r  Continuing in {} s. Press Esc to stop. \x1b[K",
+            seconds - begin.elapsed().as_secs()
+        );
+        io::stdout().flush()?;
+        // Without a working keyboard the countdown still goes on.
+        if tty && poll(Duration::from_millis(250)).unwrap_or(false) {
+            go = !matches!(read(), Ok(Event::Key(k)) if k.code == KeyCode::Esc);
+        } else if !tty {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+    if tty {
+        crossterm::terminal::disable_raw_mode()?;
+    }
+    println!("\r{}\x1b[K", if go { "" } else { "  Stopped." });
+    Ok(go)
+}
+
 pub fn pause() -> Result<()> {
     if io::stdin().is_terminal() {
         ask("\nPress Enter to go back", "")?;

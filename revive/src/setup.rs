@@ -395,20 +395,20 @@ fn put(path: &Path, text: &str, mode: u32) -> Result<()> {
     Ok(())
 }
 
+pub fn fstab(root_id: &str, boot_id: &str) -> String {
+    let sub = |s: &str| format!("UUID={root_id} {s} btrfs noatime,compress=zstd:1,subvol=");
+    format!(
+        "# The boot partition is only open while it is being used, so a crash cannot damage it.\n{}@ 0 0\n{}@nix 0 0\n{}@home 0 0\nUUID={boot_id} /boot vfat umask=0077,noauto,x-systemd.automount,x-systemd.idle-timeout=20 0 2\n",
+        sub("/"),
+        sub("/nix"),
+        sub("/home")
+    )
+}
+
 fn settings(target: &Path, a: &Answers, root_id: &str, boot_id: &str) -> Result<()> {
     let etc = target.join("etc");
     fs::create_dir_all(&etc)?;
-    let sub = |s: &str| format!("UUID={root_id} {s} btrfs noatime,compress=zstd:1,subvol=");
-    put(
-        &etc.join("fstab"),
-        &format!(
-            "# The boot partition is only open while it is being used, so a crash cannot damage it.\n{}@ 0 0\n{}@nix 0 0\n{}@home 0 0\nUUID={boot_id} /boot vfat umask=0077,noauto,x-systemd.automount,x-systemd.idle-timeout=20 0 2\n",
-            sub("/"),
-            sub("/nix"),
-            sub("/home")
-        ),
-        0o644,
-    )?;
+    put(&etc.join("fstab"), &fstab(root_id, boot_id), 0o644)?;
     put(&etc.join("hostname"), &format!("{}\n", a.hostname), 0o644)?;
     {
         // The new system's own tools finish the job from inside it.

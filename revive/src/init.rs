@@ -38,6 +38,7 @@ pub fn run() -> ! {
         eprintln!("This is the rescue system itself. Try writing the USB drive again.");
         std::thread::sleep(Duration::from_secs(3600));
     }
+    crate::auto::record_failure(&format!("ReviveOS could not start: {e:#}"));
     boot::give_up();
     loop {
         std::thread::sleep(Duration::from_secs(3600));
@@ -250,6 +251,11 @@ pub fn modprobe(args: &[String]) -> Result<()> {
 
 /// Runs as the first program of the installed system, then becomes systemd.
 pub fn activate_boot(number: u32) -> ! {
+    if !crate::auto::count_start(Path::new("/")).unwrap_or(true) && !boot::on_trial() {
+        eprintln!("The last three starts never finished.");
+        crate::auto::record_failure("the last three starts never finished");
+        boot::give_up();
+    }
     let mut problem = None;
     if let Err(e) = activate::at_boot(number) {
         // Keep going: a system with a small problem beats one that does not start.
@@ -264,6 +270,7 @@ pub fn activate_boot(number: u32) -> ! {
     let systemd = "/run/current-system/systemd/lib/systemd/systemd";
     let e = Command::new(systemd).env_clear().exec();
     eprintln!("starting systemd: {e}");
+    crate::auto::record_failure(&format!("systemd could not be started: {e}"));
     boot::give_up();
     std::process::exit(1)
 }

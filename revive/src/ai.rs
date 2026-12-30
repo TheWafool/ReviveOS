@@ -2,7 +2,7 @@
 //! model, suggests commands and runs them only as far as the user agrees.
 
 use crate::disks::Installed;
-use crate::{config, net, repair, store, sys, ui};
+use crate::{config, net, repair, store, ui};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -13,10 +13,6 @@ use std::time::Duration;
 /// that is available, so a retired model does not break this. Their makers may keep the data.
 const FULL_URL: &str = "https://api.kilo.ai/api/gateway";
 const FULL_MODEL: &str = "kilo-auto/free";
-/// OVHcloud stores nothing, but without an account takes only 1000 characters per request.
-const PRIVATE_URL: &str = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1";
-const PRIVATE_MODEL: &str = "Qwen3.8-27B";
-const PRIVATE_LIMIT: usize = 1000;
 const MAX_OUTPUT: usize = 6000;
 const MAX_STEPS: usize = 40;
 
@@ -28,7 +24,7 @@ Facts about ReviveOS:
 - Boot files are single .efi files in /boot/EFI/Linux, made by Revive. There is no GRUB and no boot config to edit.
 - Services come from /run/systemd/system; changes belong in /etc/systemd/system.
 - Disks use btrfs with subvolumes @, @home and @nix.
-- Ready tools, prefer them: `revive fix-boot`, `revive undo`, `revive check`. They ask the user questions themselves.
+- Ready tools, prefer them: `revive repair`, `revive fix-boot`, `revive undo`, `revive check`. They ask the user questions themselves.
 - Settings are normal files in /etc. A shipped default is next to a changed file as NAME.new.
 - Commands that only read run at once; others wait for the user's yes. To count as reading, use only these, without quotes, variables or wildcards, joined by ; or && or |: ls cat head tail grep echo readlink stat lsblk blkid findmnt df free lsmod lspci lsusb ps uname, ip addr/link/route, dmesg, journalctl, systemctl status/show/cat/list-units, efibootmgr.
 Work like this: look first, find the real cause, explain it in one or two plain sentences, make the smallest fix, then check that it worked.
@@ -40,8 +36,6 @@ struct Server {
     url: String,
     key: Option<String>,
     model: String,
-    /// Each request must stay below the private service's limit.
-    short: bool,
 }
 
 /// Lets the user choose, with the price of each choice in plain words.
@@ -58,7 +52,6 @@ fn choose(root: &Path) -> Result<Option<Server>> {
             url: url.trim_end_matches('/').to_owned(),
             key: get("ai_key"),
             model,
-            short: false,
         });
     }
     items.push((
@@ -70,18 +63,6 @@ fn choose(root: &Path) -> Result<Option<Server>> {
         url: FULL_URL.to_owned(),
         key: None,
         model: FULL_MODEL.to_owned(),
-        short: false,
-    });
-    items.push((
-        "Private help".to_owned(),
-        "free, by OVHcloud, which says it stores nothing. Slow, and only for simple problems"
-            .to_owned(),
-    ));
-    servers.push(Server {
-        url: PRIVATE_URL.to_owned(),
-        key: None,
-        model: PRIVATE_MODEL.to_owned(),
-        short: true,
     });
     Ok(ui::menu("Which helper?", &items)?.map(|i| servers.swap_remove(i)))
 }
@@ -274,7 +255,7 @@ fn send(s: &Server, messages: &[Value]) -> Result<Value> {
         .new_agent();
     let mut tries = 0;
     loop {
-        let mut body = json!({
+        let body = json!({
             "model": s.model,
             "messages": messages,
             "max_tokens": 3000,
@@ -289,11 +270,6 @@ fn send(s: &Server, messages: &[Value]) -> Result<Value> {
                 }}
             }}]
         });
-        if s.short
-            && let Some(o) = body.as_object_mut()
-        {
-            o.remove("tools");
-        }
         let mut req = agent
             .post(format!("{}/chat/completions", s.url))
             .header("content-type", "application/json");
@@ -404,7 +380,7 @@ pub fn main() -> Result<()> {
                 if let Err(e) = i.mount_boot() {
                     ui::warn(&format!("{e:#}"));
                 }
-                inner = enter(&i)?;
+                inner = crate::auto::enter(&i)?;
                 installed = Some(i);
             }
             Err(e) => ui::warn(&format!("{e:#}")),
@@ -426,13 +402,6 @@ pub fn main() -> Result<()> {
         return Ok(());
     }
     let problem = ui::ask("\nWhat is wrong?", "it does not start properly")?;
-    if s.short {
-        short_help(&s, &problem, root.as_deref())?;
-        store::sync(root.as_deref().unwrap_or(Path::new("/")))?;
-        drop(inner);
-        drop(installed);
-        return Ok(());
-    }
     println!("\nLooking at the system...");
     let place = if root.is_some() {
         "You are in the rescue system. The installed system is mounted at /target; commands run inside it unless `where` is rescue."
@@ -508,110 +477,11 @@ pub fn main() -> Result<()> {
     Ok(())
 }
 
-/// The part of an output that says the most, in at most `max` characters.
-fn digest(text: &str, max: usize) -> String {
-    const SIGNS: [&str; 9] = [
-        "fail",
-        "error",
-        "denied",
-        "not found",
-        "no such",
-        "invalid",
-        "corrupt",
-        "full",
-        "refused",
-    ];
-    let bad = |l: &&str| SIGNS.iter().any(|s| l.to_lowercase().contains(s));
-    let mut lines: Vec<&str> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect();
-    if lines.iter().map(|l| l.chars().count() + 1).sum::<usize>() > max && lines.iter().any(&bad) {
-        lines.retain(&bad);
-        lines.dedup();
-    }
-    let all = lines.join("\n");
-    let skip = all.chars().count().saturating_sub(max);
-    all.chars().skip(skip).collect()
-}
-
-/// A conversation that starts over with every message, to stay inside the size limit:
-/// the rules, the problem, what was tried and the important part of the last output.
-fn short_message(problem: &str, tried: &[String], last: &str) -> String {
-    let rules = "Repair a Linux PC (systemd, btrfs, NetworkManager). /nix is read-only: never touch it. \
-Never erase disks or personal files. Reply with exactly one line:\nRUN <one shell command>\nor, when it is solved or hopeless:\nDONE <short plain explanation>\n";
-    let problem: String = problem.chars().take(160).collect();
-    let mut past = tried.join("; ");
-    let extra = past.chars().count().saturating_sub(220);
-    past = past.chars().skip(extra).collect();
-    let mut m = format!("{rules}Problem: {problem}\nTried: {past}\nLast output:\n");
-    let room = (PRIVATE_LIMIT - 20).saturating_sub(m.chars().count());
-    m += &digest(last, room);
-    m
-}
-
-fn short_help(s: &Server, problem: &str, root: Option<&Path>) -> Result<()> {
-    let first = "systemctl --failed --no-pager --plain | head -5; journalctl -b -p err --no-pager -o cat | tail -8";
-    let from_disk = "journalctl -D /var/log/journal -b -p err --no-pager -o cat | tail -12";
-    let mut last = execute(if root.is_some() { from_disk } else { first }, root);
-    let mut tried: Vec<String> = Vec::new();
-    for _ in 0..12 {
-        println!("Thinking...");
-        let m = send(
-            s,
-            &[json!({"role": "user", "content": short_message(problem, &tried, &last)})],
-        )?;
-        let answer = m["content"].as_str().unwrap_or("").trim().to_owned();
-        let Some(command) = answer.lines().find_map(|l| l.trim().strip_prefix("RUN ")) else {
-            println!(
-                "\n{}\n",
-                printable(answer.trim_start_matches("DONE").trim())
-            );
-            return Ok(());
-        };
-        println!("  \x1b[1m$ {}\x1b[0m", printable(command));
-        last = if only_reads(command) || ui::confirm("  This can change things. Run it?")? {
-            execute(command, root)
-        } else {
-            "the user said no to this command".to_owned()
-        };
-        for l in printable(&digest(&last, 500)).lines() {
-            println!("    {l}");
-        }
-        tried.push(command.chars().take(70).collect());
-    }
-    println!("No solution so far. Full help sees much more at a time.");
-    Ok(())
-}
-
 /// Text from outside must not be able to move the cursor and fake what is on screen.
 fn printable(s: &str) -> String {
     s.chars()
         .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
         .collect()
-}
-
-/// Makes the installed system usable from inside, for commands that run there.
-fn enter(i: &Installed) -> Result<Vec<sys::Mounted>> {
-    let root = &i.sys.root;
-    let at = |s: &str| root.join(s);
-    let mut v = vec![sys::Mounted::new(
-        "tmpfs",
-        at("run"),
-        "tmpfs",
-        0,
-        "mode=0755",
-    )?];
-    let cur = i.sys.current()?;
-    crate::version::relink(
-        &Path::new("/nix/revive/versions").join(cur.number.to_string()),
-        &at("run/current-system"),
-    )?;
-    v.insert(0, sys::Mounted::new("/dev", at("dev"), "", sys::BIND, "")?);
-    v.insert(0, sys::Mounted::new("proc", at("proc"), "proc", 0, "")?);
-    v.insert(0, sys::Mounted::new("sysfs", at("sys"), "sysfs", 0, "")?);
-    Ok(v)
 }
 
 #[cfg(test)]
@@ -669,17 +539,6 @@ mod tests {
             t,
             "ok line\n[hidden]\n[hidden]\n[hidden]\n[hidden]\n[hidden]\nafter\n"
         );
-    }
-
-    #[test]
-    fn short_messages_fit() {
-        let log = "some normal line\nunit x: error 5 é\n".repeat(200);
-        let tried: Vec<String> = (0..12)
-            .map(|i| format!("command number {i} with some length"))
-            .collect();
-        let m = short_message(&"long problem ".repeat(50), &tried, &log);
-        assert!(m.chars().count() <= PRIVATE_LIMIT, "{}", m.chars().count());
-        assert!(m.contains("error 5") && !m.contains("some normal line"));
     }
 
     #[test]

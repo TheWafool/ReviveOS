@@ -1,5 +1,6 @@
 pub mod activate;
 pub mod ai;
+pub mod auto;
 pub mod boot;
 pub mod catalog;
 pub mod closed;

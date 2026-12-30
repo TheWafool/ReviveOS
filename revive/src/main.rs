@@ -1,12 +1,13 @@
 //! One small program for everything ReviveOS does itself: starting the PC, managing
 //! packages, installing and repairing. Its name decides which part runs.
 
-use revive::{activate, ai, boot, init, modules, net, pkg, repair, setup, sys, ui};
+use revive::{activate, ai, auto, boot, init, modules, net, pkg, repair, setup, sys, ui};
 use std::path::Path;
 
 const HELP: &str = "revive: repair and look after this system
 
   revive             menu
+  revive repair      find out what is wrong and fix it
   revive fix-boot    rebuild everything needed to start
   revive undo        go back to an earlier version
   revive check       find and fix damaged packages and settings
@@ -31,7 +32,9 @@ fn main() {
         "modprobe" => init::modprobe(rest),
         "pkg" => pkg::main(rest),
         _ => match rest.split_first().map(|(c, r)| (c.as_str(), r)) {
-            None | Some(("rescue-menu", _)) => repair::menu(),
+            None => repair::menu(false),
+            Some(("rescue-menu", _)) => repair::menu(true),
+            Some(("repair", _)) => auto::main(),
             Some(("fix-boot", _)) => repair::fix_boot(),
             Some(("undo", _)) => repair::undo(),
             Some(("check", _)) => repair::check(),
@@ -51,8 +54,14 @@ fn main() {
                 None => Err(anyhow::anyhow!("no version number")),
             },
             Some(("boot-ok", _)) => activate::boot_ok(),
-            Some(("trial-failed", _)) => {
-                if boot::on_trial() {
+            Some(("trial-failed", r)) => {
+                let emergency = r.first().is_some_and(|a| a == "emergency");
+                if emergency || boot::on_trial() || auto::pending() {
+                    auto::record_failure(if emergency {
+                        "the start stopped in emergency mode"
+                    } else {
+                        "the start took longer than 5 minutes"
+                    });
                     boot::give_up();
                 }
                 Ok(())

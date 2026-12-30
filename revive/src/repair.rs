@@ -20,13 +20,29 @@ pub fn in_rescue() -> bool {
 
 type Action = fn() -> Result<()>;
 
-pub fn menu() -> Result<()> {
+/// `auto`: this is the main screen of the rescue system, which repairs by itself if the PC
+/// came here because it could not start.
+pub fn menu(auto: bool) -> Result<()> {
     let rescue = in_rescue();
     if !rescue && !sys::is_root() {
         let e = Command::new("sudo").arg("revive").exec();
         bail!("this needs administrator rights: {e}");
     }
+    if auto && crate::auto::needed() {
+        println!("\n  ReviveOS did not start, so Revive is here to repair it.\n");
+        if ui::countdown("Starting the repair.", 10)?
+            && let Err(e) = crate::auto::from_rescue(true)
+        {
+            ui::bad(&format!("{e:#}"));
+            ui::pause()?;
+        }
+    }
     let mut items: Vec<(&str, &str, Action)> = Vec::new();
+    items.push((
+        "Repair",
+        "find out what is wrong and fix it",
+        crate::auto::main,
+    ));
     if rescue {
         items.push(("Install ReviveOS", "on this PC, over the internet", || {
             setup::main(&[])
@@ -140,7 +156,7 @@ fn with_system(need_boot: bool, job: impl Fn(&System, Option<&Boot>) -> Result<(
 }
 
 /// Checks the boot partition, repairs it, or makes a new filesystem on it.
-fn repair_boot_partition(i: &mut Installed) -> Result<()> {
+pub fn repair_boot_partition(i: &mut Installed) -> Result<()> {
     if let Some(p) = i.boot_partition() {
         let p = p.to_string_lossy().into_owned();
         // 0: clean, 1: errors were fixed. Anything else means it could not be fixed.
@@ -189,51 +205,55 @@ pub fn fix_boot() -> Result<()> {
     ui::title("Fix boot");
     with_system(true, |sys, boot| {
         let boot = boot.context("no boot partition")?;
-        let cur = sys.current()?;
-        let menu = boot_file(sys, &cur, "systemd-bootx64.efi")?;
-        boot.install_menu(&menu)?;
-        ui::good("Boot menu installed.");
-        // The newest version of every system that can still be started.
-        let mut done = HashSet::new();
-        let mut first_error = None;
-        for v in std::iter::once(cur.clone()).chain(sys.list()?.into_iter().rev()) {
-            if done.len() == 2 || !done.insert(v.system) {
-                continue;
-            }
-            match boot.write(&v, true) {
-                Ok(()) => ui::good(&format!("Boot file for system {} rebuilt.", v.system)),
-                Err(e) => {
-                    ui::bad(&format!("System {}: {e:#}", v.system));
-                    first_error.get_or_insert(e);
-                }
-            }
-        }
-        if in_rescue() {
-            match disks::rescue_image().and_then(|i| boot.install_rescue(&i)) {
-                Ok(()) => ui::good("Revive is on the disk."),
-                // Started from this disk, so it is there and works.
-                Err(_) if boot.esp.join("EFI/Linux").join(boot::RESCUE).exists() => {
-                    ui::good("Revive is on the disk.")
-                }
-                Err(e) => ui::warn(&format!("Revive was not copied to the disk: {e:#}")),
-            }
-            if let Some(p) = mounted_device(&boot.esp)
-                && let Ok((disk, n)) = disks::split_partition(&p)
-            {
-                match boot::register(&disk, n) {
-                    Ok(()) => ui::good("The PC's own boot list is right."),
-                    Err(e) => ui::warn(&format!("The PC's own boot list was not changed: {e:#}")),
-                }
-            }
-        }
-        if let Some(e) = first_error {
-            return Err(
-                e.context("some boot files could not be rebuilt. Run Check, then try again")
-            );
-        }
+        rebuild_boot(sys, boot)?;
         ui::good("Done. Restart to try it.");
         Ok(())
     })
+}
+
+/// Writes everything the PC needs to start, from the packages on the disk.
+pub fn rebuild_boot(sys: &System, boot: &Boot) -> Result<()> {
+    let cur = sys.current()?;
+    let menu = boot_file(sys, &cur, "systemd-bootx64.efi")?;
+    boot.install_menu(&menu)?;
+    ui::good("Boot menu installed.");
+    // The newest version of every system that can still be started.
+    let mut done = HashSet::new();
+    let mut first_error = None;
+    for v in std::iter::once(cur.clone()).chain(sys.list()?.into_iter().rev()) {
+        if done.len() == 2 || !done.insert(v.system) {
+            continue;
+        }
+        match boot.write(&v, true) {
+            Ok(()) => ui::good(&format!("Boot file for system {} rebuilt.", v.system)),
+            Err(e) => {
+                ui::bad(&format!("System {}: {e:#}", v.system));
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    if in_rescue() {
+        match disks::rescue_image().and_then(|i| boot.install_rescue(&i)) {
+            Ok(()) => ui::good("Revive is on the disk."),
+            // Started from this disk, so it is there and works.
+            Err(_) if boot.esp.join("EFI/Linux").join(boot::RESCUE).exists() => {
+                ui::good("Revive is on the disk.")
+            }
+            Err(e) => ui::warn(&format!("Revive was not copied to the disk: {e:#}")),
+        }
+        if let Some(p) = mounted_device(&boot.esp)
+            && let Ok((disk, n)) = disks::split_partition(&p)
+        {
+            match boot::register(&disk, n) {
+                Ok(()) => ui::good("The PC's own boot list is right."),
+                Err(e) => ui::warn(&format!("The PC's own boot list was not changed: {e:#}")),
+            }
+        }
+    }
+    if let Some(e) = first_error {
+        return Err(e.context("some boot files could not be rebuilt. Run Check, then try again"));
+    }
+    Ok(())
 }
 
 fn mounted_device(at: &Path) -> Option<PathBuf> {

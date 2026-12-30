@@ -245,6 +245,11 @@ pub fn sync(root: &Path) -> Result<Vec<String>> {
     Ok(kept)
 }
 
+/// Whether we ship a default for this file.
+pub fn ships(name: &str) -> bool {
+    files().iter().any(|(n, _)| *n == name)
+}
+
 /// Adds our services and settings to the units gathered from packages.
 pub fn add_units(run: &Path) -> Result<()> {
     let units = run.join("systemd/system");
@@ -276,15 +281,13 @@ pub fn add_units(run: &Path) -> Result<()> {
     // Tells the boot menu this start worked, so it stops counting attempts.
     write(
         "revive-boot-ok.service",
-        "[Unit]\nDescription=Check that this start worked\nAfter=dbus.service systemd-logind.service NetworkManager.service\nRequires=dbus.service systemd-logind.service\nBefore=boot-complete.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/run/current-system/bin/revive boot-ok\n",
+        "[Unit]\nDescription=Check that this start worked\nAfter=dbus.service systemd-logind.service NetworkManager.service\nWants=dbus.service systemd-logind.service\nBefore=boot-complete.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/run/current-system/bin/revive boot-ok\n",
     )?;
     // A new system that ends in emergency mode, or is not up after 5 minutes, goes back too.
-    for shell in ["emergency", "rescue"] {
-        write(
-            &format!("{shell}.service.d/revive.conf"),
-            "[Service]\nExecStartPre=-/run/current-system/bin/revive trial-failed\n",
-        )?;
-    }
+    write(
+        "emergency.service.d/revive.conf",
+        "[Service]\nExecStartPre=-/run/current-system/bin/revive trial-failed emergency\n",
+    )?;
     write(
         "revive-trial.service",
         "[Unit]\nDescription=Go back if a new system does not work\n\n[Service]\nType=oneshot\nExecStart=/run/current-system/bin/revive trial-failed\n",
@@ -324,6 +327,11 @@ pub fn add_units(run: &Path) -> Result<()> {
         }
         Ok(symlink(format!("/run/systemd/system/{of}"), link)?)
     };
+    want(
+        "multi-user.target.wants",
+        "revive-boot-ok.service",
+        "revive-boot-ok.service",
+    )?;
     want(
         "sysinit.target.wants",
         "revive-trial.timer",
@@ -371,6 +379,13 @@ pub fn add_units(run: &Path) -> Result<()> {
         crate::store::remove(&link)?;
         symlink(unit, link)?;
     }
+    // A drive that is not there should not hold up the start or the shutdown for long.
+    let conf = run.join("systemd/system.conf.d");
+    fs::create_dir_all(&conf)?;
+    fs::write(
+        conf.join("revive.conf"),
+        "[Manager]\nDefaultDeviceTimeoutSec=25s\nDefaultTimeoutStopSec=30s\n",
+    )?;
     let users = run.join("sysusers.d");
     fs::create_dir_all(&users)?;
     fs::write(
