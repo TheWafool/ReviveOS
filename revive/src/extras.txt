@@ -3,6 +3,9 @@
 # + package | what it is        (ticked at first)
 # - package | what it is        (not ticked at first)
 
+= Desktop
++ revive-desktop | windows, taskbar, start menu. Early version
+
 = Terminal
 + fish | the shell. Without it you get bash
 + eza | ls with colors

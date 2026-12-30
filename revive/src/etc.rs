@@ -121,6 +121,18 @@ fn files() -> Vec<(&'static str, Kind)> {
             ),
         ),
         (
+            "xdg/xdg-desktop-portal/revive-portals.conf",
+            text(
+                "[preferred]\ndefault=gtk\norg.freedesktop.impl.portal.ScreenCast=wlr\norg.freedesktop.impl.portal.Screenshot=wlr\n",
+            ),
+        ),
+        (
+            "UPower/UPower.conf",
+            text(
+                "[UPower]\nPercentageLow=20\nPercentageCritical=5\nPercentageAction=2\nCriticalPowerAction=PowerOff\n",
+            ),
+        ),
+        (
             "fonts/fonts.conf",
             text(include_str!("../desktop/fonts.conf")),
         ),
