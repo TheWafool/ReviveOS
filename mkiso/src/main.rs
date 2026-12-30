@@ -410,6 +410,11 @@ fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
         efi.join("systemd-bootx64.efi"),
         root.join("revive/systemd-bootx64.efi"),
     )?;
+    let bios = out.join("bios");
+    fs::create_dir_all(root.join("revive/bios"))?;
+    for f in ["boot.img", "core.img"] {
+        fs::copy(bios.join(f), root.join("revive/bios").join(f))?;
+    }
 
     println!("Copying drivers and network firmware");
     let modules = Path::new(text(&r["modules"])?);
@@ -500,7 +505,9 @@ fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
     fs::write(&boot_file, &uki)?;
 
     println!("Writing the ISO");
-    let fat = work.join("efi.img");
+    let tree = work.join("iso");
+    fs::create_dir_all(&tree)?;
+    let fat = tree.join("efi.img");
     // FAT32 needs a certain minimum size, so small images are padded up to it.
     let size = (uki.len() as u64 + (4 << 20))
         .max(40 << 20)
@@ -518,12 +525,16 @@ fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
             "::/EFI/BOOT/BOOTX64.EFI",
         ],
     )?;
-    let tree = work.join("iso");
-    fs::create_dir_all(&tree)?;
+    // For PCs without UEFI: GRUB, and where the kernel is in the boot file.
+    fs::copy(bios.join("cd.img"), tree.join("cd.img"))?;
+    fs::write(
+        tree.join("revive-rescue.boot"),
+        revive::bios::guide(boot::RESCUE, &uki)?,
+    )?;
     fs::write(
         tree.join("README.txt"),
         format!(
-            "ReviveOS {version}\n\nStart your PC from this drive to install ReviveOS or repair an installed one.\nIt needs a 64-bit PC with UEFI.\n"
+            "ReviveOS {version}\n\nStart your PC from this drive to install ReviveOS or repair an installed one.\nIt needs a 64-bit PC.\n"
         ),
     )?;
     let iso: PathBuf = out.join(format!("reviveos-{version}-x86_64.iso"));
@@ -540,16 +551,24 @@ fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
             "-J",
             "-o",
             &iso.to_string_lossy(),
-            "-partition_offset",
-            "16",
-            "-append_partition",
-            "2",
-            "0xef",
-            &f,
-            "-appended_part_as_gpt",
-            "-e",
-            "--interval:appended_partition_2:all::",
+            // Old PCs, from a CD and from a USB drive.
+            "-b",
+            "cd.img",
             "-no-emul-boot",
+            "-boot-load-size",
+            "4",
+            "-boot-info-table",
+            "--grub2-boot-info",
+            "--grub2-mbr",
+            &bios.join("boot_hybrid.img").to_string_lossy(),
+            // UEFI PCs, the same two ways.
+            "-eltorito-alt-boot",
+            "-e",
+            "efi.img",
+            "-no-emul-boot",
+            "-efi-boot-part",
+            "--efi-boot-image",
+            "--protective-msdos-label",
             &tree.to_string_lossy(),
         ],
     )?;

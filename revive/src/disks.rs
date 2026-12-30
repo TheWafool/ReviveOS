@@ -271,6 +271,15 @@ pub struct Installed {
     pub boot_id: Option<String>,
 }
 
+/// The boot partition's id, from the text of /etc/fstab.
+pub fn boot_id(fstab: &str) -> Option<String> {
+    let line = fstab
+        .lines()
+        .find(|l| l.split_whitespace().nth(1) == Some("/boot"))?;
+    let id = line.strip_prefix("UUID=")?.split_whitespace().next()?;
+    Some(id.to_owned())
+}
+
 pub fn mount_system(dev: &Path) -> Result<Installed> {
     let id = btrfs_id(dev).context("this is not a ReviveOS disk")?;
     let opts = "compress=zstd:1,subvol=";
@@ -292,18 +301,7 @@ pub fn mount_system(dev: &Path) -> Result<Installed> {
     .ok();
     let sys = System::new(TARGET);
     ensure!(sys.exists(), "no ReviveOS on {}", dev.display());
-    let boot_id = fs::read_to_string(sys.root.join("etc/fstab"))
-        .unwrap_or_default()
-        .lines()
-        .find(|l| l.split_whitespace().nth(1) == Some("/boot"))
-        .and_then(|l| {
-            Some(
-                l.strip_prefix("UUID=")?
-                    .split_whitespace()
-                    .next()?
-                    .to_owned(),
-            )
-        });
+    let boot_id = boot_id(&fs::read_to_string(sys.root.join("etc/fstab")).unwrap_or_default());
     Ok(Installed {
         boot: None,
         _home: home,

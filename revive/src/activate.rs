@@ -282,6 +282,11 @@ pub fn boot_ok() -> Result<()> {
     }
     let bad = crate::auto::started()?;
     if bad.is_empty() {
+        if crate::bios::on_trial()
+            && let Err(e) = crate::bios::proven()
+        {
+            eprintln!("this system could not be marked as good: {e:#}");
+        }
         fs::write("/run/revive-started", "")?;
         return Ok(());
     }

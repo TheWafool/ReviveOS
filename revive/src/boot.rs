@@ -1,6 +1,7 @@
 //! Boot files. Each system version is one file holding kernel, drivers and settings,
 //! so there is no shared list or config whose damage could stop the PC from starting.
 
+use crate::bios;
 use crate::modules::{Modules, module_name, read_module};
 use crate::store::{self, write_atomic};
 use crate::sys;
@@ -411,13 +412,18 @@ impl Boot<'_> {
             },
         )?;
         let dir = self.esp.join("EFI/Linux");
-        let name = if tested {
+        // UEFI PCs count trial starts in the name, others in a file of their own.
+        let name = if tested || bios::mode() {
             format!("revive-{}.efi", v.system)
         } else {
             format!("revive-{}+{TRIES}.efi", v.system)
         };
         self.make_room(v.system, data.len() as u64)?;
+        bios::forget(&dir, &name)?;
         place(&dir, &name, &data)?;
+        if bios::mode() {
+            bios::announce(&dir, &name, &data, (!tested).then_some(TRIES))?;
+        }
         for (n, old) in boot_files(&self.esp) {
             if n == v.system && old != name {
                 fs::remove_file(dir.join(old))?;
@@ -451,6 +457,7 @@ impl Boot<'_> {
                 continue;
             }
             if !known.contains(&n) || store::free_space(&self.esp)? < need + (64 << 20) {
+                bios::forget(&dir, &name)?;
                 fs::remove_file(dir.join(name))?;
             }
         }
@@ -477,7 +484,13 @@ impl Boot<'_> {
     }
 
     pub fn install_rescue(&self, image: &[u8]) -> Result<()> {
-        place(&self.esp.join("EFI/Linux"), RESCUE, image)
+        let dir = self.esp.join("EFI/Linux");
+        bios::forget(&dir, RESCUE)?;
+        place(&dir, RESCUE, image)?;
+        if bios::mode() {
+            bios::announce(&dir, RESCUE, image, None)?;
+        }
+        Ok(())
     }
 }
 
@@ -490,9 +503,8 @@ pub fn on_trial() -> bool {
             let _ = sys::mount("efivarfs", dir, "efivarfs", 0, "");
         }
     });
-    dir.join(format!("LoaderBootCountPath-{LOADER_GUID}"))
-        .exists()
-        && !Path::new("/run/revive-started").exists()
+    let counted = dir.join(format!("LoaderBootCountPath-{LOADER_GUID}"));
+    (bios::on_trial() || counted.exists()) && !Path::new("/run/revive-started").exists()
 }
 
 /// What to do when the system cannot start: the previous system or the rescue system.
@@ -517,8 +529,10 @@ pub fn give_up() {
 
 /// Asks the boot menu to start one entry once, at the next start.
 pub fn next_start(entry: &str) -> Result<()> {
+    if bios::mode() {
+        return bios::next_start(entry);
+    }
     let dir = Path::new("/sys/firmware/efi/efivars");
-    ensure!(dir.exists(), "this PC did not start in UEFI mode");
     if fs::read_dir(dir)?.next().is_none() {
         sys::mount("efivarfs", dir, "efivarfs", 0, "")?;
     }

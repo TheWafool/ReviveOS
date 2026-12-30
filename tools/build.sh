@@ -17,6 +17,17 @@ nix-store -r $(jq -r '[.base,.rescue|to_entries[].value]+.tools|flatten|unique[]
 for t in $(jq -r '.tools[]' "$out/base.json"); do PATH=$t/bin:$PATH; done
 rm -rf "$out/keymaps"; mkdir -p "$out/keymaps"
 for k in $(grep -v '^#' revive/src/keyboards.txt | cut -d'|' -f1); do loadkeys -q -u -b "$k" > "$out/keymaps/$k.bmap"; done
+# GRUB, for PCs without UEFI: one program for disks and one for the ISO, with bios.cfg inside.
+grub=$(jq -r '.tools[0]' "$out/base.json")/lib/grub/i386-pc; rm -rf "$out/bios"; mkdir -p "$out/bios"
+grub-script-check revive/bios.cfg
+tar -C revive --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$out/bios/mem.tar" bios.cfg
+echo 'normal (memdisk)/bios.cfg' > "$out/bios/early.cfg"
+for kind in i386-pc:core.img i386-pc-eltorito:cd.img; do
+  grub-mkimage -O "${kind%:*}" -d "$grub" -p / -c "$out/bios/early.cfg" -m "$out/bios/mem.tar" -o "$out/bios/${kind#*:}" \
+    biosdisk part_gpt part_msdos fat iso9660 memdisk tar normal test regexp true echo sleep loadenv smbios \
+    loopback linux chain halt minicmd ls configfile vbe vga video_bochs video_cirrus all_video
+done
+cp "$grub/boot.img" "$grub/boot_hybrid.img" "$out/bios/"
 musl=$(jq -r '.tools[-1]' "$out/base.json")
 export CC_x86_64_unknown_linux_musl=$musl/bin/musl-gcc CFLAGS_x86_64_unknown_linux_musl="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"
 cargo build -q --release --target x86_64-unknown-linux-musl -p revive

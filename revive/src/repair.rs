@@ -1,5 +1,6 @@
 //! The Revive tool: gets a broken system working again.
 
+use crate::bios;
 use crate::boot::{self, Boot};
 use crate::disks::{self, Installed};
 use crate::store::{self, Store};
@@ -276,9 +277,17 @@ pub fn repair_boot_partition(i: &mut Installed) -> Result<()> {
         .as_array()
         .cloned()
         .unwrap_or_default();
+    let end = |p: &serde_json::Value| Some(p["start"].as_u64()? + p["size"].as_u64()?);
+    let system = parts
+        .iter()
+        .find(|p| p["node"].as_str().map(Path::new) == Some(&i.dev))
+        .and_then(|p| p["start"].as_u64());
+    let ends_at_system = |p: &serde_json::Value| system.is_some() && end(p) == system;
     let node = parts
         .iter()
         .find(|p| p["name"] == "ReviveOS boot")
+        // Old partition tables have no names: it is the one right before the system.
+        .or_else(|| parts.iter().find(|p| p["type"] == "c" && ends_at_system(p)))
         .and_then(|p| p["node"].as_str())
         .with_context(|| format!("the boot partition next to {disk} partition {number} is gone"))?;
     ensure!(
@@ -341,9 +350,14 @@ pub fn rebuild_boot(sys: &System, boot: &Boot) -> Result<()> {
         if let Some(p) = mounted_device(&boot.esp)
             && let Ok((disk, n)) = disks::split_partition(&p)
         {
-            match boot::register(&disk, n) {
-                Ok(()) => ui::good("The PC's own boot list is right."),
-                Err(e) => ui::warn(&format!("The PC's own boot list was not changed: {e:#}")),
+            if bios::mode() {
+                bios::install(&disk, &boot.esp, true)?;
+                ui::good("The start program is on the disk.");
+            } else {
+                match boot::register(&disk, n) {
+                    Ok(()) => ui::good("The PC's own boot list is right."),
+                    Err(e) => ui::warn(&format!("The PC's own boot list was not changed: {e:#}")),
+                }
             }
         }
     }

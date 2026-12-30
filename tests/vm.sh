@@ -11,15 +11,15 @@ start)
   [ -f "$d/disk.qcow2" ] || qemu-img create -q -f qcow2 "$d/disk.qcow2" 24G
   [ -f "$d/vars.fd" ] || cp /usr/share/edk2/x64/OVMF_VARS.4m.fd "$d/vars.fd"
   rm -f "$d/serial" "$d/log"
-  media=()
+  media=(); uefi=()   # BIOS=1: a PC without UEFI
+  [ -n "${BIOS:-}" ] || uefi=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive "if=pflash,format=raw,file=$d/vars.fd")
   case $mode in
     iso) media=(-drive "file=$iso,media=cdrom,readonly=on,if=none,id=cd" -device ide-cd,bus=ide.2,drive=cd,bootindex=1) ;;
     usb) media=(-drive "file=$iso,format=raw,readonly=on,if=none,id=u" -device qemu-xhci -device usb-storage,drive=u,bootindex=1) ;;
   esac
   systemd-run --user --quiet --collect --unit "revive-vm-$name" -p MemoryMax=5G -p CPUWeight=40 -p IOWeight=40 \
     qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m "${MEM:-2048}" -machine q35,vmport=off -display none -vga std \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
-    -drive "if=pflash,format=raw,file=$d/vars.fd" \
+    "${uefi[@]}" \
     -drive "file=$d/disk.qcow2,if=none,id=hd,discard=unmap,cache=${CACHE:-writeback}" -device "${DISK:-nvme},drive=hd,serial=test,bootindex=2" \
     ${DRIVE2:+-drive "file=$DRIVE2,if=none,id=d2,format=raw" -device qemu-xhci,id=x2 -device usb-storage,bus=x2.0,drive=d2} ${DRIVE3:+-drive "file=$DRIVE3,if=none,id=d3,format=raw,cache=unsafe" -device qemu-xhci,id=x3 -device "usb-storage,bus=x3.0,drive=d3,bootindex=${BOOT3:-9}"} ${CD2:+-drive "file=$CD2,media=cdrom,readonly=on,if=none,id=cd2" -device ide-cd,bus=ide.3,drive=cd2} "${media[@]}" -netdev user,id=n0 -device "${NET:-e1000e},netdev=n0,id=nic0" -rtc "base=${CLOCK:-utc}" -device virtio-rng-pci \
     -smbios "type=11,value=io.systemd.stub.kernel-cmdline-extra=console=tty0 console=ttyS0 ${EXTRA:-}" \

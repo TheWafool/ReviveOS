@@ -1,6 +1,7 @@
 pub mod activate;
 pub mod addon;
 pub mod auto;
+pub mod bios;
 pub mod boot;
 pub mod catalog;
 pub mod closed;

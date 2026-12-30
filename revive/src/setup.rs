@@ -1,5 +1,6 @@
 //! Installs ReviveOS over the internet.
 
+use crate::bios;
 use crate::boot::Boot;
 use crate::catalog;
 use crate::disks::{self, TARGET, fat_id};
@@ -92,19 +93,38 @@ impl Answers {
     }
 }
 
-/// The biggest gap between partitions, in bytes. `None` if the disk has no GPT.
-fn is_gpt(disk: &str) -> bool {
-    table_of(disk).is_ok_and(|t| t["label"] == "gpt")
+/// How many more partitions a disk can get. Old partition tables have room for four; UEFI PCs
+/// need a new one.
+fn slots(t: &serde_json::Value) -> usize {
+    match t["label"].as_str() {
+        Some("gpt") => 100,
+        Some("dos") if bios::mode() => {
+            let all = t["partitions"].as_array().into_iter().flatten();
+            // Numbers from 5 are inside another one.
+            let main = all.filter(|p| number_of(p).is_some_and(|n| n < 5)).count();
+            4_usize.saturating_sub(main)
+        }
+        _ => 0,
+    }
 }
 
-fn table_of(disk: &str) -> Result<serde_json::Value> {
+/// The 3 in "/dev/sda3" or "/dev/nvme0n1p3".
+fn number_of(p: &serde_json::Value) -> Option<u32> {
+    let node = p["node"].as_str()?;
+    node[node.trim_end_matches(|c: char| c.is_ascii_digit()).len()..]
+        .parse()
+        .ok()
+}
+
+pub fn table_of(disk: &str) -> Result<serde_json::Value> {
     let j: serde_json::Value = serde_json::from_str(&sys::run("sfdisk", &["--json", disk])?)?;
     Ok(j["partitiontable"].clone())
 }
 
-fn largest_gap(disk: &str) -> Option<u64> {
+/// The biggest gap between partitions: first sector, sectors, and bytes in a sector.
+fn gap(disk: &str) -> Option<(u64, u64, u64)> {
     let t = table_of(disk).ok()?;
-    if t["label"] != "gpt" {
+    if slots(&t) < 2 {
         return None;
     }
     let sector = t["sectorsize"].as_u64().unwrap_or(512);
@@ -115,14 +135,34 @@ fn largest_gap(disk: &str) -> Option<u64> {
         .filter_map(|p| Some((p["start"].as_u64()?, p["size"].as_u64()?)))
         .collect();
     used.sort_unstable();
-    used.push((t["lastlba"].as_u64()? + 1, 0));
-    let mut at = t["firstlba"].as_u64()?;
-    let mut best = 0;
+    // Old tables do not say where they end: at the end of the disk, and never behind 2 TB.
+    let last = match t["lastlba"].as_u64() {
+        Some(l) => l,
+        None => (sys::run("blockdev", &["--getsz", disk])
+            .ok()?
+            .trim()
+            .parse::<u64>()
+            .ok()?)
+        .min(u64::from(u32::MAX))
+        .checked_sub(1)?,
+    };
+    used.push((last + 1, 0));
+    let mb = (1 << 20) / sector;
+    let mut at = t["firstlba"].as_u64().unwrap_or(mb);
+    let mut best = (0, 0);
     for (start, len) in used {
-        best = best.max(start.saturating_sub(at));
+        let from = at.next_multiple_of(mb);
+        let room = (start / mb * mb).saturating_sub(from);
+        if room > best.1 {
+            best = (from, room);
+        }
         at = at.max(start + len);
     }
-    Some(best * sector)
+    Some((best.0, best.1, sector))
+}
+
+fn largest_gap(disk: &str) -> Option<u64> {
+    gap(disk).map(|(_, len, sector)| len * sector)
 }
 
 /// The lines of a small table, split at `|`. Lines with `#` are comments.
@@ -237,7 +277,7 @@ fn places() -> Result<Vec<Place>> {
             });
         }
         let parts = disks::parts(&d.dev);
-        if parts.len() > 1 && is_gpt(&d.dev) {
+        if parts.len() > 1 && table_of(&d.dev).is_ok_and(|t| slots(&t) > 0) {
             for p in parts.iter().filter(|p| p.size > SMALLEST + BOOT_SIZE) {
                 out.push(Place {
                     disk: d.dev.clone(),
@@ -520,10 +560,6 @@ pub fn main(args: &[String]) -> Result<()> {
         "this terminal is too small or cannot show the installer. It needs 80x24 characters"
     );
     window::page("Install ReviveOS", "");
-    ensure!(
-        Path::new("/sys/firmware/efi").exists(),
-        "this PC started in old BIOS mode. Turn on UEFI in its firmware settings; BIOS-only PCs are not supported yet"
-    );
     net::need_internet()?;
     let Some(a) = questions()? else { return Ok(()) };
     a.check()?;
@@ -534,8 +570,13 @@ pub fn main(args: &[String]) -> Result<()> {
     window::page("ReviveOS is installed", "");
     ui::good("Everything is in place.");
     say!(
-        "After the restart, log in as {}. You can take out the USB drive then.",
-        a.user
+        "After the restart, log in as {}. {}",
+        a.user,
+        if bios::mode() {
+            "Take out the USB drive or CD when the screen goes black."
+        } else {
+            "You can take out the USB drive then."
+        }
     );
     let b = [Button::new("Restart now"), Button::new("Stay in Revive")];
     if window::buttons("", &b, Some((15, 0)))? == Some(0) {
@@ -577,51 +618,87 @@ fn extras(store: &mut Store, catalog: &catalog::Catalog, names: &[String]) -> Ve
     apps
 }
 
-/// Writes the two new partitions into the disk's table.
+/// The lines for sfdisk that make our partitions from `first` on, `len` sectors in total.
+fn new_parts(gpt: bool, first: u64, len: u64, sector: u64) -> String {
+    let (mut at, end) = (first, first + len);
+    let mut out = String::new();
+    if gpt && bios::mode() {
+        let one = (1 << 20) / sector;
+        out += &format!(
+            "start={at}, size={one}, type=21686148-6449-6E6F-744E-656564454649, name=\"{}\"\n",
+            bios::ROOM
+        );
+        at += one;
+    }
+    let boot = BOOT_SIZE / sector;
+    let (a, b) = if gpt {
+        (
+            "type=U, name=\"ReviveOS boot\"",
+            "type=L, name=\"ReviveOS\"",
+        )
+    } else {
+        ("type=c", "type=83")
+    };
+    out += &format!("start={at}, size={boot}, {a}\n");
+    at += boot;
+    out + &format!("start={at}, size={}, {b}\n", end - at)
+}
+
+/// Writes our new partitions into the disk's table.
 fn divide(disk: &str, space: Space) -> Result<()> {
-    let boot = "size=1GiB, type=U, name=\"ReviveOS boot\"\n";
-    let root = "type=L, name=\"ReviveOS\"\n";
     let append = ["--append", "--wipe-partitions", "always", disk];
+    let t = table_of(disk).unwrap_or_default();
+    let gpt = t["label"] == "gpt";
     match space {
         Space::Whole => {
+            let sectors: u64 = sys::run("blockdev", &["--getsz", disk])?.trim().parse()?;
+            // Some old PCs only start from disks with an old partition table. It cannot
+            // describe more than 2 TB.
+            let gpt = !bios::mode() || sectors > u64::from(u32::MAX);
+            let sector: u64 = sys::run("blockdev", &["--getss", disk])?.trim().parse()?;
+            let mb = (1 << 20) / sector;
+            // The last megabyte holds the copy of a new partition table.
+            let len = (sectors * 512 / sector) / mb * mb - 2 * mb;
             let _ = sys::run("wipefs", &["-a", disk]);
             sys::feed(
                 "sfdisk",
                 &["--wipe", "always", "--wipe-partitions", "always", disk],
-                &format!("label: gpt\n{boot}{root}"),
+                &format!(
+                    "label: {}\n{}",
+                    if gpt { "gpt" } else { "dos" },
+                    new_parts(gpt, mb, len, sector)
+                ),
             )?;
         }
         Space::Free => {
-            let gap = largest_gap(disk)
-                .context("this disk has an old partition table without room for ReviveOS")?;
+            let (first, len, sector) =
+                gap(disk).context("this disk has no room for more partitions")?;
             ensure!(
-                gap > SMALLEST + BOOT_SIZE,
+                len * sector > SMALLEST + BOOT_SIZE,
                 "not enough free space on {disk}"
             );
-            sys::feed("sfdisk", &append, &format!("{boot}{root}"))?;
+            sys::feed("sfdisk", &append, &new_parts(gpt, first, len, sector))?;
         }
         Space::Part(number) => {
-            let t = table_of(disk)?;
-            ensure!(t["label"] == "gpt", "{disk} has an old partition table");
+            ensure!(slots(&t) > 0, "{disk} has no room for one more partition");
             let sector = t["sectorsize"].as_u64().unwrap_or(512);
             let old = t["partitions"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|p| {
-                    let node = p["node"].as_str().unwrap_or_default();
-                    node.strip_prefix(disk)
-                        .is_some_and(|n| n.trim_start_matches('p') == number.to_string())
-                })
+                .find(|p| number_of(p) == Some(number))
                 .with_context(|| format!("{disk} has no partition {number}"))?;
+            ensure!(
+                gpt || (number < 5 && !["5", "f"].contains(&old["type"].as_str().unwrap_or("f"))),
+                "partition {number} is inside or around another one"
+            );
             let (start, len) = old["start"]
                 .as_u64()
                 .zip(old["size"].as_u64())
                 .context("the partition table is not readable")?;
-            // Both new ones stay exactly inside the old one, at full megabytes.
+            // The new ones stay exactly inside the old one, at full megabytes.
             let mb = (1 << 20) / sector;
-            let first = start.div_ceil(mb) * mb;
-            let second = first + BOOT_SIZE / sector;
+            let first = start.next_multiple_of(mb);
             let end = (start + len) / mb * mb;
             ensure!(
                 end > first && (end - first) * sector > SMALLEST + BOOT_SIZE,
@@ -631,10 +708,7 @@ fn divide(disk: &str, space: Space) -> Result<()> {
             sys::feed(
                 "sfdisk",
                 &append,
-                &format!(
-                    "start={first}, {boot}start={second}, size={}, {root}",
-                    end - second
-                ),
+                &new_parts(gpt, first, end - first, sector),
             )?;
         }
     }
@@ -643,25 +717,26 @@ fn divide(disk: &str, space: Space) -> Result<()> {
 
 /// Creates the two partitions and returns (boot, system).
 fn partition(disk: &str, space: Space) -> Result<(PathBuf, PathBuf)> {
-    let ids = |t: &serde_json::Value| -> Vec<String> {
-        let all = t["partitions"].as_array().into_iter().flatten();
-        all.filter_map(|p| Some(p["uuid"].as_str()?.to_owned()))
-            .collect()
-    };
-    let before = table_of(disk).map(|t| ids(&t)).unwrap_or_default();
+    let place = |p: &serde_json::Value| Some((p["start"].as_u64()?, p["size"].as_u64()?));
+    let all = |t: &serde_json::Value| t["partitions"].as_array().cloned().unwrap_or_default();
+    let before: Vec<_> = table_of(disk)
+        .map(|t| all(&t).iter().filter_map(place).collect())
+        .unwrap_or_default();
+    let whole = matches!(space, Space::Whole);
     divide(disk, space)?;
     let begin = Instant::now();
     loop {
-        let t = table_of(disk)?;
-        // Only the ones just made, never those of an older ReviveOS next to them.
-        let find = |name: &str| -> Option<PathBuf> {
-            let p = t["partitions"]
-                .as_array()?
-                .iter()
-                .find(|p| p["name"] == name && !before.iter().any(|b| p["uuid"] == b.as_str()))?;
-            Some(PathBuf::from(p["node"].as_str()?)).filter(|p| p.exists())
-        };
-        if let (Some(b), Some(r)) = (find("ReviveOS boot"), find("ReviveOS")) {
+        // Only the ones just made, never those of an older ReviveOS next to them. They are in
+        // this order: boot, system. Without UEFI, a tiny one for the start program is first.
+        let mut new: Vec<_> = all(&table_of(disk)?)
+            .iter()
+            .filter(|p| p["name"] != bios::ROOM)
+            .filter_map(|p| Some((place(p)?, PathBuf::from(p["node"].as_str()?))))
+            .filter(|(at, node)| (whole || !before.contains(at)) && node.exists())
+            .collect();
+        new.sort();
+        let mut new = new.into_iter().map(|(_, node)| node);
+        if let (Some(b), Some(r)) = (new.next(), new.next()) {
             return Ok((b, r));
         }
         ensure!(
@@ -764,7 +839,10 @@ pub fn install(a: &Answers) -> Result<()> {
         )),
     }
     let (disk, number) = disks::split_partition(&boot_dev)?;
-    if let Err(e) = crate::boot::register(&disk, number) {
+    if bios::mode() {
+        // On a disk with other systems, the one that started before stays in the menu.
+        bios::install(&disk, &boot.0, !matches!(a.space, Space::Whole))?;
+    } else if let Err(e) = crate::boot::register(&disk, number) {
         ui::warn(&format!(
             "The PC's own boot list could not be changed ({e:#}). It should still start."
         ));
