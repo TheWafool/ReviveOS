@@ -77,5 +77,9 @@ pub fn or_internet() -> Result<()> {
 
 /// True if only the packages on the drive can be installed.
 pub fn alone() -> bool {
-    folder().is_some() && !crate::net::online()
+    if folder().is_none() {
+        return false;
+    }
+    crate::say!("Looking for an internet connection...");
+    !crate::net::online()
 }

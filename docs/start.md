@@ -13,14 +13,24 @@ start. This handbook is part of every installed system and works without interne
 - 1 GB of RAM for simple use, 2 GB for the web, 4 GB to be comfortable.
 - 16 GB of storage, better a 64 GB SSD.
 - UEFI or an old BIOS. Secure Boot has to be off.
-- Internet for installing.
+- Internet for installing, unless you use an offline ISO.
+
+## Which ISO
+
+| ISO | Size | For |
+|---|---|---|
+| `reviveos-VERSION-x86_64.iso` | 160 MB | Downloads what you choose while installing |
+| `...-home-offline-...` | 2.5 GB | Home without internet, with Firefox, LibreOffice, VLC and more |
+| `...-server-offline-...` | 1.6 GB | Server without internet, with every server package except Jellyfin |
+
+All three also repair. Without internet, the installer only offers what is on the drive.
 
 ## Installing
 
 1. Write the ISO to a USB stick, or copy it to a stick with Ventoy.
 2. Start the PC from the stick (often F12 or F8 at power-on). The ISO starts straight into Revive.
 3. Choose "Install ReviveOS", then Home (with a desktop) or Server (text only).
-4. Connect to Wi-Fi if there is no cable. Revive lists the networks.
+4. Connect to Wi-Fi if there is no cable and the ISO needs internet. Revive lists the networks.
 5. Choose a whole drive, or only the free space of one. **A whole drive is erased.** Other systems on the drive
    stay if you choose free space.
 6. Tick the apps you want. A group can be ticked as a whole or opened. Everything offered is free software.

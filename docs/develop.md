@@ -39,6 +39,7 @@ What it takes: about 25 GB of free space, and 8 GB of RAM to make the package li
 ```
 tools/build.sh            the program, the signed catalog and the ISO
 FAST=1 tools/build.sh     compresses less: sooner ready, larger
+OFFLINE="home server" tools/build.sh     also the ISOs that need no internet
 ```
 
 The result is in `~/.cache/reviveos/out`. The steps are:
@@ -75,12 +76,13 @@ tests/try.sh                             the same in a window you can use
 | `tests/apps.sh install`, `tests/apps.sh open DIR` | Every offered app installs and opens |
 | `node tests/games/rules.mjs` | Thousands of games end correctly |
 
-`BIOS=1` starts a test PC without UEFI, `MEM=1024` one with 1 GB of RAM, `SOUND=file.wav` records what it plays.
+`BIOS=1` starts a test PC without UEFI, `ALONE=1` one without internet, `MEM=1024` one with 1 GB of RAM, `SOUND=file.wav` records what it plays.
 
 ## Common changes
 
 - **Offer another app in the installer:** a line in `revive/src/extras.txt`. Only free software;
   `python3 tests/extras.py` checks it, and the build stops if it is not.
+- **Put another package on the offline ISOs:** `MORE` in `tools/offline.py`.
 - **Add a package to every system:** `base` in `tools/base.nix`. To the desktop: `desktop`.
 - **Give a server package a service:** an entry in `revive/src/services.rs`.
 - **A new default in `/etc`:** `revive/src/etc.rs`. A file the user changed is never overwritten.

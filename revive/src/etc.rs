@@ -142,7 +142,7 @@ fn files() -> Vec<(&'static str, Kind)> {
         (
             "polkit-1/rules.d/10-revive.rules",
             text(
-                "// Whoever may use sudo may also approve changes in windows.\npolkit.addAdminRule(function(action, subject) { return [\"unix-group:wheel\"]; });\n",
+                "// Whoever may use sudo may also approve changes in windows.\npolkit.addAdminRule(function(action, subject) { return [\"unix-group:wheel\"]; });\n\n// Whoever sits at this PC may connect it to a network, without a second password.\npolkit.addRule(function(action, subject) {\n  if (action.id == \"org.freedesktop.NetworkManager.settings.modify.system\" && subject.local && subject.active)\n    return polkit.Result.YES;\n});\n",
             ),
         ),
         (

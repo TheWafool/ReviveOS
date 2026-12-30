@@ -38,6 +38,11 @@ fn main() {
         "pkg" => pkg::main(rest),
         _ => match rest.split_first().map(|(c, r)| (c.as_str(), r)) {
             None => repair::menu(false),
+            // Asking how it works must not start anything.
+            Some((_, [only])) if only == "--help" || only == "-h" => {
+                println!("{HELP}");
+                Ok(())
+            }
             Some(("rescue-menu", _)) => repair::menu(true),
             Some(("repair", _)) => auto::main(),
             Some(("fix-boot", _)) => repair::fix_boot(),

@@ -31,6 +31,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **PCs without UEFI** (`bios.rs`, `bios.cfg`): GRUB starts the kernel from inside the same `revive-SYSTEM.efi`. Next to it, `.boot` says where kernel and initrd are, `.try` counts trial starts. GRUB's script is inside its own image, so there is no shared config. Another system on the drive stays in the menu (its start sector is in `before.bin`).
 - **Games:** `revive/desktop/NAME.qml` on the shared window `Game.qml`; rules are plain JavaScript in `desktop/rules/`, chess is `chess.rs` (`revive chess-host`, one JSON line for each question). QML does not notice changes inside an object: replace the object after a move.
 - **Repair** (`auto.rs`): a failed start, or 3 unfinished ones, opens Revive by itself. Step 1 finds and fixes the cause, step 2 sets the user's system settings aside (`/etc/revive/set-aside`, never deleted), step 3 goes back a version. Each step restarts to test; state is in `/nix/revive/repair.json`.
+- If the PC runs but a needed service is down (`NEEDED`), its changed settings are set aside at once, without a restart; the desktop says so (`revive desk repaired`).
 - Vital `/etc` files are copied to `/nix/revive/good-etc` after every good start and put back if damaged.
 - `/etc` belongs to the user: edited files are kept, a new default goes next to them as `.new`. Our units live in `/run/systemd/system`.
 - **No AI help in Revive** (removed at the user's wish, 2026-12-30: practically useless). Repair has to manage on its own.
@@ -43,6 +44,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - The rescue system mounts the stick read-only at `/run/stick` and links the tools in. It has no udev and leaves out gconv, so tools that need either must be tested there.
 - The AI helper runs in memory; a guard process wipes its folder however it ends. The Claude Code binary may be on a private stick but not be offered for download.
 - `tools/kit.sh` builds the stick's folder, `tools/kit-to-stick.sh /dev/sdX` copies it to a stick that has Ventoy and compares it. It deletes nothing.
+- **Offline ISOs** (`OFFLINE="home server" tools/build.sh`; Home 2.5 GB, Server 1.6 GB): `tools/offline.py` puts cache.nixos.org's own files and signatures into `/packages` of the ISO, `packed.rs` finds the drive (or the ISO file on a Ventoy stick, by "offline" in its name) and `store.rs` reads from it first.
 - One ISO for both editions: the installer's first page asks Home or Server.
 
 ## Build and test
@@ -53,7 +55,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - `node tests/games/calc.mjs` checks the calculator. `SOUND=FILE.wav tests/vm.sh start NAME disk` gives a test PC a sound card and records what it plays.
 - QML's JavaScript lacks `trimStart`, `??=` and `||=`; its canvas ignores `putImageData` (use `drawImage`) and remembers pictures by name.
 - Games: `node tests/games/rules.mjs` plays thousands of games; `cargo test --release levels_differ -- --ignored` lets the chess levels play each other. Art: `tools/art/cards.py`, `chess.py`, `pinball.mjs`, `game-icons.py`.
-- `BIOS=1 DISK=ide-hd tests/vm.sh start NAME iso` is a PC without UEFI; `MEM=1024` a small one.
+- `BIOS=1 DISK=ide-hd tests/vm.sh start NAME iso` is a PC without UEFI; `MEM=1024` a small one, `ALONE=1` one without internet.
 - `tests/desk.sh VM` logs in to the desktop of a running test PC.
 - `tools/make-catalog.sh` (package list), then `tools/build.sh` (`FAST=1` for a quick, larger ISO). Output: `~/.cache/reviveos/out`. `tools/quick.sh VM` swaps only the program into a running VM.
 - `tests/vm.sh` runs invisible VMs. `tests/golden.sh` makes a clean install, `tests/break.sh CASE` breaks a copy (fstab, accounts, systemd, target, hang, disk, network) and checks that it comes back. `tests/wizard.sh DIR VM` installs through the pages and photographs them. `tests/look.sh DIR` photographs the startup. `tests/try.sh` opens a window for the user. `tests/wifi-parts.sh` packs a simulated Wi-Fi router.
@@ -71,7 +73,6 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 ## Next
 - **In-place installer** (after build 1): an app for Windows, later Linux, that shrinks the system, makes its own boot partition and restarts into Revive with the answers. "Replace" also installs next to the old system first, copies and checks the user's files, and removes the old system only later, when the user says so. Watch out for BitLocker, too little space, 100 MB EFI partitions and power loss.
 - **Build 2:** desktop, own apps, anti-choke daemon and choke key. Plan and order: `docs/build-2.md`.
-- **Build 3** (user's ideas, 2026-12-30): games, music and small apps as groups in the package chooser; `revive-devtools`, one package with everything needed to maintain and build ReviveOS plus its documentation; full (offline) editions for desktop and server. Server netinstall: a "Desktop or server?" question in the same ISO, unless the user wants a separate one. Offline packages must be read from the drive, not loaded into memory with the rescue system.
 - **Repair kit** (built before build 3 at the user's wish): see "Repair kit" below. Microsoft's repair tools cannot be shipped. Still to do: a launcher for Claude on a running Windows PC (needs a Windows Rust target), Codex.
 - **Hosting (proposed, not decided):** GitHub Releases in a public repo for our own packages and the signed catalogs. Everything else comes from cache.nixos.org.
 
@@ -83,9 +84,9 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - Repo: github.com/TheWafool/ReviveOS, public. Commit only with the GitHub noreply address, which is set in this repo.
 
 ## Status
-- Build 1 (terminal system) works in VMs, 2026-12-29. Real hardware is untested. PCs without UEFI: install, start, going back and repair work in VMs (2026-12-30, down to 1 GB of RAM); starting from a USB stick there is untested.
+- Build 1 (terminal system) works in VMs, 2026-12-29. Real hardware is untested. PCs without UEFI: install, start, going back and repair work in VMs (2026-12-30, down to 1 GB of RAM); starting from a USB stick works there too, in a VM.
 - Build 2, step 1 (new Revive look, installer, fish): works in VMs, 2026-12-30. Steps 2 to 4 (graphics, sound, login screen, guard with choke key, first desktop) run in a VM: `pkg install revive-desktop`. Tested there by mouse: start menu, right-click menus, calendar, quick settings, minimizing, and the taskbar editor (drag in, drag off, undo, ready-made bars). Idle memory with the desktop: about 500 MB in total (2026-12-30, VM). Files, Terminal and a store with pictures, ratings and Flathub are built.
-- Build 3: games, music and radio, and the small apps are done and were used in a VM, 2026-12-30. Next: `revive-devtools`, documentation, offline editions.
+- Build 3: games, music and radio, and the small apps are done and were used in a VM, 2026-12-30. `revive-devtools` built the ISO inside a clean ReviveOS, and that ISO installs. Both offline ISOs install without a network (UEFI and BIOS). Tested by mouse: updates and Wi-Fi in Control Center.
 - Repair kit, 2026-12-29: in VMs it starts through Ventoy, installs Home and Server, and repairs a broken Arch, Debian and Windows 10 (boot files). Not tested: a real PC, logging in to Claude, Windows password and registry repair, copying a failing drive, finding deleted files.
 - Anti-choke experiment: passed (`experiments/anti-choke/`).
 - Steam and Roblox Studio (Vinegar) reach their login screens from Nixpkgs (`experiments/nix-apps/`). GPUs need `/run/opengl-driver` to link to Nix's Mesa.

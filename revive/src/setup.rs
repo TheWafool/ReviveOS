@@ -176,8 +176,8 @@ fn table(text: &str) -> impl Iterator<Item = Vec<&str>> {
 const EDITIONS: [&str; 2] = ["home", "server"];
 
 /// The package groups of an edition (0 home, 1 server), without packages this catalog does not
-/// have.
-fn groups(edition: usize) -> Result<Vec<Group>> {
+/// have. `alone`: only those that are on this drive.
+fn groups(edition: usize, alone: bool) -> Result<Vec<Group>> {
     let catalog = catalog::Catalog::open(Path::new(CATALOG))?;
     let mut out: Vec<Group> = Vec::new();
     let mut skip = false;
@@ -206,7 +206,6 @@ fn groups(edition: usize) -> Result<Vec<Group>> {
         .iter()
         .flat_map(|g| g.items.iter().map(|i| i.name.clone()))
         .collect();
-    let alone = packed::alone();
     let mut there = catalog.look_up(&names)?.into_iter();
     for g in &mut out {
         g.items.retain(|_| {
@@ -325,9 +324,10 @@ fn questions() -> Result<Option<Answers>> {
     let keyboards: Vec<Vec<&str>> = table(include_str!("keyboards.txt")).collect();
     let zones = zones()?;
     // Without internet only the edition on the drive can be installed.
-    let only = packed::edition().is_some() && packed::alone();
+    let alone = packed::alone();
+    let only = alone && packed::edition().is_some();
     let mut edition = usize::from(packed::edition().as_deref() == Some(EDITIONS[1]));
-    let mut groups = groups(edition)?;
+    let mut groups = groups(edition, alone)?;
     let mut fields = [
         Field::new("Your user name", "", "small letters, such as sam"),
         Field::secret("Password", "", "also needed for changes to the system"),
@@ -366,7 +366,7 @@ fn questions() -> Result<Option<Answers>> {
                 let pick = window::list("", &items, if only { 0 } else { edition })?;
                 if let Some(i) = pick.filter(|i| !only && *i != edition) {
                     edition = i;
-                    groups = self::groups(edition)?;
+                    groups = self::groups(edition, alone)?;
                 }
                 pick.is_some()
             }

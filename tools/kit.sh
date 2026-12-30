@@ -31,4 +31,4 @@ uv run -q --with numpy --with pillow python tools/art/kit.py "$k/orb.png" "$fig/
 install -m 644 "$(find "$(j .memtest)" -name '*.efi' | head -1)" "$s/revive-kit/zz-memtest.efi"
 cp "tools/kit/READ ME.txt" "tools/kit/Claude on Linux.sh" "$s/"; [ -f "$k/claude-on-windows.exe" ] && cp "$k/claude-on-windows.exe" "$s/Claude on Windows.exe"
 cp "${TOOL:-target/x86_64-unknown-linux-musl/release/revive}" "$s/revive-kit/revive"; for f in claude-linux claude-windows.exe; do cmp -s "$k/ai/$f" "$s/revive-kit/ai/$f" || cp --reflink=auto "$k/ai/$f" "$s/revive-kit/ai/"; done
-cp --reflink=auto "${ISO:-$(ls -t "$out"/reviveos-*.iso | head -1)}" "$s/ReviveOS.iso"; du -ah --max-depth=2 "$s" | sort -rh | head -14
+cp --reflink=auto "${ISO:-$(ls -t "$out"/reviveos-*[0-9]-x86_64.iso | head -1)}" "$s/ReviveOS.iso"; du -ah --max-depth=2 "$s" | sort -rh | head -14

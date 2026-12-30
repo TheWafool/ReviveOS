@@ -68,6 +68,10 @@ ShellRoot {
                     spacing: 6
                     Connections {
                         target: one.modelData
+                        function onConnectedChanged(): void {
+                            if (one.modelData.connected)
+                                net.note = net.asking = "";
+                        }
                         function onConnectionFailed(reason): void {
                             net.note = "Could not connect to " + one.modelData.name + ". " + (reason === ConnectionFailReason.NoSecrets || reason === ConnectionFailReason.WifiAuthTimeout ? "Is the password right?" : "Is it still in reach?");
                             if (!one.open)

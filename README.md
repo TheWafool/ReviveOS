@@ -29,7 +29,7 @@ There is no download yet. The desktop is an early version.
 - 1 GB of RAM for simple use, 2 GB for the web
 - 16 GB of storage
 - UEFI or an old BIOS, both work
-- Internet for installing
+- Internet for installing, or an offline ISO
 
 **Recommended**
 - 2 or more cores, about 2010 or newer
