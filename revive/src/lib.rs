@@ -4,6 +4,7 @@ pub mod auto;
 pub mod bios;
 pub mod boot;
 pub mod catalog;
+pub mod chess;
 pub mod closed;
 pub mod config;
 pub mod desktop;

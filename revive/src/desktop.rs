@@ -14,8 +14,14 @@ const HERE: &str = "/run/current-system/desktop";
 /// Everything in revive/desktop, by name.
 const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/desktop.rs"));
 
-pub fn write(dir: &Path) -> Result<()> {
+/// The games are part of our program, because they are tiny. This package only makes them appear.
+pub const GAMES: &str = "revive-games";
+
+pub fn write(dir: &Path, games: bool) -> Result<()> {
     for (name, data) in FILES {
+        if !games && name.starts_with("games/applications/") {
+            continue;
+        }
         let to = dir.join(name);
         fs::create_dir_all(to.parent().unwrap_or(dir))?;
         fs::write(&to, data)?;
@@ -225,7 +231,7 @@ pub fn session() -> Result<()> {
     }
     let done = Command::new("labwc")
         // Ours first: it holds icons for the built-in apps.
-        .env("XDG_DATA_DIRS", format!("{HERE}/data:{data}"))
+        .env("XDG_DATA_DIRS", format!("{HERE}/data:{HERE}/games:{data}"))
         .args(["-m", "-C"])
         .arg(&config)
         .env("XDG_CURRENT_DESKTOP", "Revive:wlroots")

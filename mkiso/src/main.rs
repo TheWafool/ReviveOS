@@ -79,6 +79,17 @@ fn make_catalog(
         closed: false,
         page: None,
     };
+    let games = Package {
+        name: revive::desktop::GAMES.to_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        about:
+            "Minesweeper, Solitaire, FreeCell, Spider, Hearts and chess for the ReviveOS desktop"
+                .to_owned(),
+        program: None,
+        paths: Vec::new(),
+        closed: false,
+        page: None,
+    };
     let base: Base = serde_json::from_value(parts["base"].clone())?;
     let sum = sha256(Path::new(tool))?;
     let name = format!("revive-{}", &sum[..12]);
@@ -140,7 +151,9 @@ fn make_catalog(
         p.paths.extend(more.paths);
         lines[i] = serde_json::to_string(&p)?;
     }
-    lines.push(serde_json::to_string(&desktop)?);
+    for p in [&desktop, &games] {
+        lines.push(serde_json::to_string(p)?);
+    }
     lines.sort();
     let text = format!("{}\n{}\n", serde_json::to_string(&head)?, lines.join("\n"));
     let file = format!("{id}.zst");

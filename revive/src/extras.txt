@@ -67,6 +67,7 @@
 - joplin-desktop | notes
 
 = Games | home
++ revive-games | Solitaire, chess, Minesweeper and more, for our desktop
 - supertuxkart | racing
 - luanti | a world of blocks
 

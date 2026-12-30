@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Chess
+Comment=Against the computer or a friend beside you
+Exec=revive app chess
+Icon=revive-chess
+Categories=Game;BoardGame;
+Keywords=board;checkmate;
+StartupWMClass=revive-chess
