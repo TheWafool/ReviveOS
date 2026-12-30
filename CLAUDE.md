@@ -55,7 +55,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - Update pace (leaning to tested batches every week or two).
 - Rules for using cache.nixos.org from another distro: ask them before any public release.
 - **BIOS-only PCs are not supported yet, but have to be:** running on old and slow hardware without choking is the point of the distro (user, 2026-12-30). Do it right after build 2. Also test with 2 GB of RAM.
-- **New name:** ReviveOS is taken. Proposed to the user: RespawnOS (recommended), DarumaOS, HeimlichOS, UnchokedOS. Taken or too close: RebirthOS (RebornOS), RegenOS (RengeOS), ResilientOS (Resilient Linux), RuggedOS. Not decided.
+- **New name:** ReviveOS is taken. Proposed to the user: RustbucketOS and RespawnOS (favorites), UnchokedOS, JunkyardOS, DarumaOS, HeimlichOS. Taken or too close: RebirthOS (RebornOS), RegenOS (RengeOS), ResilientOS (Resilient Linux), RuggedOS, RoachOS, ClutchOS. Not decided.
 
 ## Next
 - **In-place installer** (after build 1): an app for Windows, later Linux, that shrinks the system, makes its own boot partition and restarts into Revive with the answers. "Replace" also installs next to the old system first, copies and checks the user's files, and removes the old system only later, when the user says so. Watch out for BitLocker, too little space, 100 MB EFI partitions and power loss.
