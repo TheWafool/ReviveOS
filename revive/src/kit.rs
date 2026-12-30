@@ -86,7 +86,7 @@ pub fn image(at: &Path) -> Option<(PathBuf, u64, u64)> {
 }
 
 /// ISO files at the top of the stick and one folder down.
-fn isos(at: &Path) -> Vec<PathBuf> {
+pub fn isos(at: &Path) -> Vec<PathBuf> {
     let list = |d: &Path| -> Vec<PathBuf> {
         fs::read_dir(d)
             .into_iter()

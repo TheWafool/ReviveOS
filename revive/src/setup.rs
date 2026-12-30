@@ -10,7 +10,7 @@ use crate::sys::{self, Mounted};
 use crate::ui::{self, size};
 use crate::version::{App, System, Version, now};
 use crate::window::{self, Button, Field, Group, Pick};
-use crate::{activate, net, pkg, say};
+use crate::{activate, net, packed, pkg, say};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -206,10 +206,15 @@ fn groups(edition: usize) -> Result<Vec<Group>> {
         .iter()
         .flat_map(|g| g.items.iter().map(|i| i.name.clone()))
         .collect();
+    let alone = packed::alone();
     let mut there = catalog.look_up(&names)?.into_iter();
     for g in &mut out {
-        g.items
-            .retain(|_| there.next().is_some_and(|p| p.is_some()));
+        g.items.retain(|_| {
+            there
+                .next()
+                .flatten()
+                .is_some_and(|p| !alone || p.paths.iter().all(|p| packed::has(p)))
+        });
     }
     out.retain(|g| !g.items.is_empty());
     Ok(out)
@@ -319,7 +324,10 @@ fn questions() -> Result<Option<Answers>> {
     let places = places()?;
     let keyboards: Vec<Vec<&str>> = table(include_str!("keyboards.txt")).collect();
     let zones = zones()?;
-    let mut groups = groups(0)?;
+    // Without internet only the edition on the drive can be installed.
+    let only = packed::edition().is_some() && packed::alone();
+    let mut edition = usize::from(packed::edition().as_deref() == Some(EDITIONS[1]));
+    let mut groups = groups(edition)?;
     let mut fields = [
         Field::new("Your user name", "", "small letters, such as sam"),
         Field::secret("Password", "", "also needed for changes to the system"),
@@ -327,7 +335,6 @@ fn questions() -> Result<Option<Answers>> {
         Field::new("Name of this PC", "revive", "as seen on your network"),
     ];
     let (mut place, mut keyboard, mut zone) = (0, 0, None);
-    let mut edition = 0;
     let mut at: usize = 1;
     let pairs = |v: Vec<(String, String)>| v;
     loop {
@@ -338,16 +345,26 @@ fn questions() -> Result<Option<Answers>> {
         let next = match at {
             0 => return Ok(None),
             1 => {
-                page("What is this PC for?", "Both can become the other later.");
-                let items = vec![
+                page(
+                    "What is this PC for?",
+                    if only {
+                        "This drive has one edition. With internet, both can be chosen."
+                    } else {
+                        "Both can become the other later."
+                    },
+                );
+                let mut items = vec![
                     ("Home".to_owned(), "Desktop, apps and games".to_owned()),
                     (
                         "Server".to_owned(),
                         "No desktop. You log in from another PC".to_owned(),
                     ),
                 ];
-                let pick = window::list("", &items, edition)?;
-                if let Some(i) = pick.filter(|i| *i != edition) {
+                if only {
+                    items = vec![items.swap_remove(edition)];
+                }
+                let pick = window::list("", &items, if only { 0 } else { edition })?;
+                if let Some(i) = pick.filter(|i| !only && *i != edition) {
                     edition = i;
                     groups = self::groups(edition)?;
                 }
@@ -544,7 +561,7 @@ pub fn main(args: &[String]) -> Result<()> {
     if let Some(f) = file {
         let a: Answers = serde_json::from_slice(&fs::read(f)?).context("reading the answers")?;
         a.check()?;
-        net::need_internet()?;
+        packed::or_internet()?;
         install(&a)?;
         ui::title("ReviveOS is installed");
         return Ok(());
@@ -560,12 +577,12 @@ pub fn main(args: &[String]) -> Result<()> {
         "this terminal is too small or cannot show the installer. It needs 80x24 characters"
     );
     window::page("Install ReviveOS", "");
-    net::need_internet()?;
+    packed::or_internet()?;
     let Some(a) = questions()? else { return Ok(()) };
     a.check()?;
     window::page("Installing ReviveOS", "Leave the PC on.");
     window::steps(&STAGES, 0);
-    net::need_internet()?;
+    packed::or_internet()?;
     install(&a)?;
     window::page("ReviveOS is installed", "");
     ui::good("Everything is in place.");

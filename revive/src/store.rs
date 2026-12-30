@@ -276,24 +276,30 @@ impl Store {
         self.known.contains_key(name) && fs::symlink_metadata(self.on_disk(name)).is_ok()
     }
 
-    /// Asks the mirror from revive.conf first, if there is one. Signatures are checked
-    /// either way, so a mirror cannot slip in anything.
-    fn ask(&self, file: &str) -> Result<ureq::http::Response<ureq::Body>> {
+    /// Looks on the drive of an offline ISO first, then asks the mirror from revive.conf, if
+    /// there is one. Signatures are checked either way, so neither can slip in anything.
+    fn ask(&self, file: &str) -> Result<Box<dyn Read + Send>> {
+        if let Some(f) = crate::packed::file(file) {
+            return Ok(Box::new(f));
+        }
         if let Some(m) = &self.mirror
             && let Ok(r) = self.agent.get(format!("{m}/{file}")).call()
             && r.status().as_u16() == 200
         {
-            return Ok(r);
+            return Ok(Box::new(r.into_body().into_reader()));
         }
         let r = self.agent.get(format!("{CACHE}/{file}")).call()?;
         ensure!(r.status().as_u16() == 200, "server says {}", r.status());
-        Ok(r)
+        Ok(Box::new(r.into_body().into_reader()))
     }
 
     fn lookup(&self, name: &str) -> Result<Remote> {
         retry(&format!("looking up {name}"), || {
-            let mut resp = self.ask(&format!("{}.narinfo", &name[..32]))?;
-            parse_narinfo(&resp.body_mut().read_to_string()?, name)
+            let mut text = String::new();
+            self.ask(&format!("{}.narinfo", &name[..32]))?
+                .take(1 << 20)
+                .read_to_string(&mut text)?;
+            parse_narinfo(&text, name)
         })
     }
 
@@ -374,8 +380,7 @@ impl Store {
         let name = &r.entry.name;
         let tmp = self.root.join("nix/store").join(format!(".new-{name}"));
         remove(&tmp)?;
-        let resp = self.ask(&r.url)?;
-        let mut counted = CountReader(resp.into_body().into_reader(), bar, 0);
+        let mut counted = CountReader(self.ask(&r.url)?, bar, 0);
         let result = (|| {
             let body: Box<dyn Read + '_> = match r.compression.as_str() {
                 "zstd" => Box::new(zstd::Decoder::new(&mut counted)?),

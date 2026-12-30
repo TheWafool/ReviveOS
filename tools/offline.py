@@ -62,6 +62,7 @@ def main():
     new = to.with_name(to.name + ".new"); os.system(f"rm -rf '{new}'"); (new / "nar").mkdir(parents=True)
     for n in seen: os.link(keep / (n[:32] + ".narinfo"), new / (n[:32] + ".narinfo"))
     for p in set(paths): os.link(p, new / "nar" / p.name)
+    (new / "edition").write_text(edition)
     os.system(f"rm -rf '{to}'"); new.rename(to)
 
 main()

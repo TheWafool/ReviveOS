@@ -2,7 +2,7 @@
 //! packages already in /nix/store (see tools/build.sh).
 //!
 //! mkiso catalog BASE.json PACKAGES.jsonl NIXPKGS_URL DATE KEY.pem TOOL OUT_DIR
-//! mkiso iso BASE.json CATALOG.zst TOOL OUT_DIR
+//! mkiso iso BASE.json CATALOG.zst TOOL OUT_DIR [PACKAGES_DIR...]   (one offline ISO for each, see tools/offline.py)
 
 use anyhow::{Context, Result, bail, ensure};
 use revive::boot::{self, Cpio, Sections};
@@ -13,7 +13,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 fn main() -> Result<()> {
@@ -23,7 +23,9 @@ fn main() -> Result<()> {
         ["catalog", base, packages, url, date, key, tool, out] => {
             make_catalog(base, packages, url, date, key, tool, out)
         }
-        ["iso", base, catalog, tool, out] => make_iso(base, catalog, tool, out),
+        ["iso", base, catalog, tool, out, ref packed @ ..] => {
+            make_iso(base, catalog, tool, out, packed)
+        }
         _ => bail!("see the top of mkiso/src/main.rs for how to call this"),
     }
 }
@@ -339,7 +341,7 @@ fn text(v: &Value) -> Result<&str> {
     v.as_str().context("base.json is incomplete")
 }
 
-fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
+fn make_iso(base: &str, catalog: &str, tool: &str, out: &str, packed: &[&str]) -> Result<()> {
     let all = json(base)?;
     let r = &all["rescue"];
     let out = Path::new(out);
@@ -554,55 +556,73 @@ fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
             "ReviveOS {version}\n\nStart your PC from this drive to install ReviveOS or repair an installed one.\nIt needs a 64-bit PC.\n"
         ),
     )?;
-    let iso: PathBuf = out.join(format!("reviveos-{version}-x86_64.iso"));
+    let iso = out.join(format!("reviveos-{version}-x86_64.iso"));
+    write_iso(&iso, &tree, &bios, None)?;
+    for dir in packed {
+        let edition = fs::read_to_string(Path::new(dir).join("edition"))?;
+        let iso = out.join(format!("reviveos-{version}-{edition}-offline-x86_64.iso"));
+        write_iso(&iso, &tree, &bios, Some(dir))?;
+    }
+    Ok(())
+}
+
+fn write_iso(iso: &Path, tree: &Path, bios: &Path, packed: Option<&str>) -> Result<()> {
+    let boot_sector = bios.join("boot_hybrid.img").to_string_lossy().into_owned();
+    let mut from = vec![tree.to_string_lossy().into_owned()];
+    from.extend(packed.map(|d| format!("/packages={d}")));
+    let from: Vec<&str> = from.iter().map(String::as_str).collect();
     run(
         "xorriso",
         &[
-            "-report_about",
-            "WARNING",
-            "-as",
-            "mkisofs",
-            "-V",
-            "REVIVEOS",
-            "-r",
-            "-J",
-            "-o",
-            &iso.to_string_lossy(),
-            // Old PCs, from a CD and from a USB drive.
-            "-b",
-            "cd.img",
-            "-no-emul-boot",
-            "-boot-load-size",
-            "4",
-            "-boot-info-table",
-            "--grub2-boot-info",
-            "--grub2-mbr",
-            &bios.join("boot_hybrid.img").to_string_lossy(),
-            // UEFI PCs, the same two ways.
-            "-eltorito-alt-boot",
-            "-e",
-            "efi.img",
-            "-no-emul-boot",
-            "-efi-boot-part",
-            "--efi-boot-image",
-            "--protective-msdos-label",
-            &tree.to_string_lossy(),
-        ],
+            &[
+                "-report_about",
+                "WARNING",
+                "-as",
+                "mkisofs",
+                "-V",
+                "REVIVEOS",
+                "-r",
+                "-J",
+                "-o",
+                &iso.to_string_lossy(),
+                // Old PCs, from a CD and from a USB drive.
+                "-b",
+                "cd.img",
+                "-no-emul-boot",
+                "-boot-load-size",
+                "4",
+                "-boot-info-table",
+                "--grub2-boot-info",
+                "--grub2-mbr",
+                &boot_sector,
+                // UEFI PCs, the same two ways.
+                "-eltorito-alt-boot",
+                "-e",
+                "efi.img",
+                "-no-emul-boot",
+                "-efi-boot-part",
+                "--efi-boot-image",
+                "--protective-msdos-label",
+                "-graft-points",
+            ][..],
+            &from,
+        ]
+        .concat(),
     )?;
-    let sum = sha256(&iso)?;
+    let sum = sha256(iso)?;
     let name = iso
         .file_name()
         .context("no name")?
         .to_string_lossy()
         .into_owned();
     fs::write(
-        out.join(format!("{name}.sha256")),
+        iso.with_file_name(format!("{name}.sha256")),
         format!("{sum}  {name}\n"),
     )?;
     println!(
         "{}  {}",
         iso.display(),
-        revive::ui::size(fs::metadata(&iso)?.len())
+        revive::ui::size(fs::metadata(iso)?.len())
     );
     Ok(())
 }

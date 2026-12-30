@@ -23,6 +23,7 @@ pub mod music;
 pub mod nar;
 pub mod net;
 pub mod other;
+pub mod packed;
 pub mod pkg;
 pub mod preview;
 pub mod record;

@@ -37,4 +37,6 @@ tool=target/x86_64-unknown-linux-musl/release/revive
 ls -la "$tool" | awk '{print "revive program:", $5, "bytes"}'
 catalog=$(target/release/mkiso catalog "$out/base.json" "$out/packages.jsonl" "$url" "${DATE:-$(date -u +%F)}" "$key" "$tool" "$out/server")
 [ -n "${CATALOG_ONLY:-}" ] && exit
-target/release/mkiso iso "$out/base.json" "$catalog" "$tool" "$out"
+packed=()   # OFFLINE="home server": also ISOs that need no internet
+for e in ${OFFLINE:-}; do python3 tools/offline.py "$e" "$out/packed/$e"; packed+=("$out/packed/$e"); done
+target/release/mkiso iso "$out/base.json" "$catalog" "$tool" "$out" ${packed[@]+"${packed[@]}"}
