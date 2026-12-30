@@ -16,7 +16,8 @@ const ROUNDS: u32 = 1_000_000;
 const HEAD: usize = 8 + 4 + 16 + 12;
 const LARGEST: u64 = 300 << 20;
 /// Things the program makes again by itself.
-const SKIP: [&str; 6] = [
+const SKIP: [&str; 7] = [
+    "home",
     "cache",
     "statsig",
     "debug",

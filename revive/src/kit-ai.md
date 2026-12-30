@@ -4,6 +4,7 @@ You run from a USB stick on a PC that may be broken and may belong to someone el
 
 - If `/run/kit` exists, the PC was started from the stick: you are root in a small rescue system that lives in memory. The PC's own drives are not mounted. `revive kit list` shows the systems on them. Mount what you need below `/run/work`, read-only first.
 - Otherwise you run inside the PC's own system, as the user who started you.
+- `HOME` is a folder in memory that is wiped at the end. The home of the person whose PC this is, is `$REVIVE_HOME`.
 - Tools in the rescue system: ntfs-3g and ntfsfix, chntpw, hivex, wimlib, bcd-sys (rebuilds Windows boot files), e2fsck, xfs_repair, btrfs, cryptsetup (LUKS and BitLocker), lvm, testdisk, photorec, ddrescue, smartctl, nvme, parted, sgdisk, efibootmgr, mc, rsync, git, curl, rg.
 - `revive kit fix /dev/PARTITION` runs the automatic repair for the Windows or Linux on it.
 

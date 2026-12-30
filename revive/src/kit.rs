@@ -545,11 +545,59 @@ fn in_memory(d: &Path) -> bool {
     }
 }
 
-struct Wiped(PathBuf);
+/// The unlocked folder. A process of its own removes it when this one ends, however it ends:
+/// it waits for a pipe that only we hold open.
+struct Wiped {
+    dir: PathBuf,
+    guard: std::process::Child,
+}
+
+impl Wiped {
+    fn new(dir: PathBuf) -> Result<Self> {
+        let mut c = Command::new("/proc/self/exe");
+        c.args(["kit", "wipe"])
+            .arg(&dir)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            // Not part of this terminal, so closing it does not end the guard first.
+            .process_group(0);
+        let guard = c.spawn().context("starting the guard")?;
+        Ok(Self { dir, guard })
+    }
+}
+
 impl Drop for Wiped {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        drop(self.guard.stdin.take());
+        let _ = self.guard.wait();
+        let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The guard's side.
+fn wipe(dir: &Path) -> Result<()> {
+    ensure!(
+        dir.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("revive-ai-")),
+        "not a folder of the AI helper"
+    );
+    // SAFETY: this only ignores signals, so a closed terminal or Ctrl+C cannot stop it.
+    unsafe {
+        for s in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+            libc::signal(s, libc::SIG_IGN);
+        }
+    }
+    let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+    // What is still ending may write a last file.
+    for _ in 0..20 {
+        let _ = fs::remove_dir_all(dir);
+        std::thread::sleep(Duration::from_millis(100));
+        if !dir.exists() {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Asks for the password and unpacks the login, or makes a new one.
@@ -609,16 +657,17 @@ pub fn ai() -> Result<()> {
         );
     }
     let file = folder.join("private.vault");
-    let dir = Wiped(private_dir()?);
-    let Some(key) = unlock(&file, &dir.0)? else {
+    let private = Wiped::new(private_dir()?)?;
+    let dir = &private.dir;
+    let Some(key) = unlock(&file, dir)? else {
         return Ok(());
     };
-    fs::write(dir.0.join("CLAUDE.md"), ABOUT)?;
+    fs::write(dir.join("CLAUDE.md"), ABOUT)?;
     let keep = |key: &Key| -> Result<()> {
         if rescue {
-            writable(|_| vault::save(key, &dir.0, &file))
+            writable(|_| vault::save(key, dir, &file))
         } else {
-            vault::save(key, &dir.0, &file)
+            vault::save(key, dir, &file)
         }
     };
     // Shows right away if the stick cannot be written.
@@ -638,11 +687,14 @@ pub fn ai() -> Result<()> {
                 }
             }
         });
-        let r = window::outside(|| start_ai(&program, &dir.0, rescue));
+        let r = window::outside(|| start_ai(&program, dir, rescue));
         over.store(true, Ordering::Relaxed);
         r
     });
-    keep(&key).context("your login could not be saved to the stick")?;
+    let saved = keep(&key).context("your login could not be saved to the stick");
+    // Before anything is printed: the terminal may be gone already.
+    drop(private);
+    saved?;
     let status = status?;
     if status.success() {
         ui::good("Saved to the stick. Nothing is left on this PC.");
@@ -658,41 +710,70 @@ fn start_ai(program: &Path, dir: &Path, rescue: bool) -> Result<std::process::Ex
     let mut c = Command::new(program);
     c.env("CLAUDE_CONFIG_DIR", dir)
         .env("CLAUDE_CODE_TMPDIR", dir)
+        .env("XDG_CACHE_HOME", dir.join("cache"))
+        .env("XDG_STATE_HOME", dir.join("cache/state"))
         .env("DISABLE_AUTOUPDATER", "1")
         .env("DISABLE_INSTALLATION_CHECKS", "1");
+    // A home of its own, in memory, so nothing it starts writes to the one of this PC.
+    let home = dir.join("home");
+    fs::create_dir_all(&home)?;
+    if let Some(h) = std::env::var_os("HOME") {
+        c.env("REVIVE_HOME", h);
+    }
+    c.env("HOME", home);
     if rescue {
-        c.env("HOME", dir)
-            .env("SSL_CERT_FILE", "/run/kit/ca-bundle.crt")
+        c.env("SSL_CERT_FILE", "/run/kit/ca-bundle.crt")
             .env("NODE_EXTRA_CA_CERTS", "/run/kit/ca-bundle.crt")
             .current_dir("/run");
     }
-    // Closing the terminal must still leave time to save and wipe, so only the child ends then.
-    // SAFETY: signal and its use between fork and exec are allowed there and touch no memory.
+    // Closing the terminal must still leave time to save and wipe, so it only ends the child here.
+    let stop: extern "C" fn(libc::c_int) = end_ai;
+    // SAFETY: the handler only sets a flag. What runs between fork and exec is allowed there and
+    // touches no memory.
     unsafe {
-        for s in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
-            libc::signal(s, libc::SIG_IGN);
+        libc::signal(libc::SIGINT, libc::SIG_IGN);
+        for s in [libc::SIGHUP, libc::SIGTERM] {
+            libc::signal(s, stop as libc::sighandler_t);
         }
         c.pre_exec(|| {
-            for s in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
-                libc::signal(s, libc::SIG_DFL);
-            }
+            // Never without us, or nobody would wipe what it writes.
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
             Ok(())
         });
     }
-    let r = c.status().context("starting Claude Code");
-    // SAFETY: as above.
-    unsafe {
-        for s in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
-            libc::signal(s, libc::SIG_DFL);
+    let mut child = c.spawn().context("starting Claude Code")?;
+    let mut since: Option<std::time::Instant> = None;
+    loop {
+        if let Some(s) = child.try_wait()? {
+            return Ok(s);
         }
+        if ENDING.load(Ordering::Relaxed) {
+            match since {
+                None => {
+                    since = Some(std::time::Instant::now());
+                    // SAFETY: a plain signal to our own child, which was not waited for yet.
+                    unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+                }
+                Some(t) if t.elapsed() > Duration::from_secs(2) => child.kill()?,
+                Some(_) => {}
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
-    r
+}
+
+static ENDING: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn end_ai(_: libc::c_int) {
+    ENDING.store(true, Ordering::Relaxed);
 }
 
 pub fn main(args: &[String]) -> Result<()> {
     match args.first().map_or("", String::as_str) {
         "ai" => ai(),
         "health" => health(),
+        "wipe" => wipe(Path::new(args.get(1).context("which folder?")?)),
         // For tests and scripts.
         "list" => {
             ensure!(sys::is_root(), "this needs administrator rights");
