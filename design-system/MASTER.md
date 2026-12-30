@@ -7,9 +7,7 @@ store: solid, plain, a bit friendly. Dials: variance 4, motion 2, density 5.
 | Name | Hex | Use |
 |---|---|---|
 | Teal | `#093A42` | The screen behind everything. Never near-black |
-| Ink | `#06181D` | Text screen: the solid sheet that holds the content. Desktop: the darkest strip |
-| Panel | `#0A242A` | Desktop: taskbar, menus, windows, with a thin `#1D4E58` edge |
-| Raised / Hover | `#123A43` / `#1A4B56` | Desktop: fields and switches / what the mouse or keyboard is on |
+| Ink | `#06181D` | The solid sheet that holds the content |
 | Well | `#0F424B` | Text fields, step list, buttons that are not selected |
 | Pulse | `#24849A` | The heartbeat line, small lines |
 | Main | `#1CB0C4` | What is selected: a full bar with ink text on it |
@@ -18,16 +16,25 @@ store: solid, plain, a bit friendly. Dials: variance 4, motion 2, density 5.
 | Mist | `#A0BCC0` | Secondary text |
 | Amber / Red / Green | `#F0C850` / `#F07070` / `#6ED682` | Warning, failure, done. Nothing else |
 
-## Type
-One family: **Atkinson Hyperlegible** (Braille Institute, OFL). *Mono* Medium on the text screen
-and in terminals, *Next* in the desktop (Regular for text, SemiBold for titles). No second font.
+This table is for the text screen. The desktop's colors are in `revive/desktop/Theme.qml`.
 
-## Shape
-**Text screen:** flat and solid, areas told apart by their fill.
-**Desktop:** flat and rounded, after the bubble R. Panels float 8 px from the edges with 16 px corners, windows have 12 px, controls 10 px. One thin edge line and a shadow, no blur, no gradients. The bright Main color is only for what is switched on, the open desktop and the app in use; a hovered or chosen item just gets lighter. Wallpaper: rings growing out of the R.
+## Type
+Text screen and terminals: **Atkinson Hyperlegible Mono**. Desktop: **Figtree** (Medium for text, SemiBold for titles).
+
+## Text screen: shape
+Flat and solid, areas told apart by their fill.
+
+## Desktop: KDE's order, Windows 7's glass (user, 2026-12-30)
+The user loves KDE and Windows 7. All artwork is our own: never copy Microsoft's or KDE's pictures.
+- **Glass** (`Glass.qml`) for the bar, menus and panels: the softened wallpaper shows through, light falls on the upper part, the edge is a dark line with a bright one inside. Nothing on the screen is really blurred, which keeps it cheap.
+- **Lit glass** (`Glow.qml`) only for what is switched on, and for the main button.
+- Lists lie on a dark sheet (`paper`) inside the glass, so text stays easy to read. Text fields are white.
+- Corners: panels 8 px, controls 5, windows 7. The bar goes edge to edge; floating is a choice.
+- The start button is a glass ball with the R and is larger than the bar. Open apps are panes of glass that light up under the mouse. The close button is red.
+- Wallpaper: the glossy R on a heartbeat of light (`tools/art/wallpaper.py`). The login screen shows it softened.
 
 ## Motion
-The startup logo, and things that really move. No fades on menus, nothing longer than 150 ms.
+The startup logo, things that really move, and light that follows the mouse. Nothing longer than 180 ms.
 
 ## Words
 Short, direct, no slogans. A label says what it is; a note appears only if it adds a fact.
@@ -42,6 +49,7 @@ Short, direct, no slogans. A label says what it is; a note appears only if it ad
 ## Do not
 - Spaced-out capital labels above titles.
 - Floating cards with thin rounded outlines, or a colored stripe on the left of the selection.
-- Near-black backgrounds with glowing accents, gradients, blur.
+- On the text screen: near-black backgrounds with glowing accents, gradients.
+- On the desktop: 3D waves, frosted gray panels, a huge centered clock.
 - A matching little sentence next to every item.
 - More than one accent color on a page.

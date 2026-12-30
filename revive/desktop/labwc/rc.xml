@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
 <labwc_config>
-  <core><gap>8</gap><xwaylandPersistence>no</xwaylandPersistence></core>
+  <core><gap>0</gap><xwaylandPersistence>no</xwaylandPersistence></core>
   <placement><policy>cascade</policy></placement>
   <theme>
     <name>Revive</name>
-    <cornerRadius>12</cornerRadius>
+    <cornerRadius>7</cornerRadius>
     <dropShadows>yes</dropShadows>
-    <titlebar><layout>:iconify,max,close</layout></titlebar>
+    <titlebar><layout>icon:iconify,max,close</layout></titlebar>
     <font place="ActiveWindow"><name>Figtree</name><size>11</size><weight>medium</weight></font>
     <font place="InactiveWindow"><name>Figtree</name><size>11</size><weight>medium</weight></font>
     <font place="OnScreenDisplay"><name>Figtree</name><size>12</size></font>

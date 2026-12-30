@@ -21,7 +21,7 @@ Popup {
     }
     Item {
         focus: true
-        Keys.onEscapePressed: me.done()
+        Keys.onEscapePressed: me.done("")
         Keys.onLeftPressed: me.turn(-1)
         Keys.onRightPressed: me.turn(1)
     }

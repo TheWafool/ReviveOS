@@ -30,7 +30,16 @@ Rectangle {
         width: parent.width - 16
         height: 44
         radius: 5
-        color: "#17414B"
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: "#0C5563"
+            }
+            GradientStop {
+                position: 1
+                color: "#37B0C0"
+            }
+        }
         border.color: Theme.edge
         clip: true
         // A window, where hiding is about windows.
@@ -53,7 +62,7 @@ Rectangle {
             x: !fit ? gap : me.full.align === "left" ? gap : me.full.align === "right" ? parent.width - width - gap : (parent.width - width) / 2
             y: me.full.place === "top" ? gap : parent.height - height - gap + (me.full.hide === "auto" || me.full.hide === "maximized" ? 6 : 0)
             radius: Math.min(4, me.full.corners / 4)
-            color: me.full.back === "none" ? "transparent" : me.full.back === "glass" ? Qt.alpha(Theme.light, 0.4) : Theme.light
+            color: me.full.back === "none" ? "transparent" : me.full.back === "glass" ? Qt.alpha(Theme.light, 0.4) : "#0A2E37"
             Row {
                 visible: me.full.back === "none"
                 anchors.centerIn: parent

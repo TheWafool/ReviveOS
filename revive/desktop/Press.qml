@@ -7,6 +7,8 @@ Rectangle {
     property string text
     property string icon
     property bool on: false
+    // Clear glass, for buttons on a picture.
+    property bool glass: false
     property int picture: 20
     property color back: "transparent"
     property color ink: on ? Theme.ink : Theme.white
@@ -17,9 +19,9 @@ Rectangle {
     implicitHeight: 36
     radius: Theme.control
     color: on ? Theme.main : mouse.containsMouse || activeFocus ? Theme.hover : back
-    gradient: on ? glow : null
-    border.width: on || activeFocus ? 1 : 0
-    border.color: activeFocus ? Theme.light : "#40FFFFFF"
+    gradient: on ? glow : glass ? clear : null
+    border.width: on || glass || activeFocus ? 1 : 0
+    border.color: activeFocus ? Theme.light : "#D0021217"
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: text
@@ -28,6 +30,33 @@ Rectangle {
 
     Glow {
         id: glow
+    }
+    Gradient {
+        id: clear
+        GradientStop {
+            position: 0
+            color: mouse.containsMouse ? "#A0FFFFFF" : "#60FFFFFF"
+        }
+        GradientStop {
+            position: 0.49
+            color: mouse.containsMouse ? "#60FFFFFF" : "#30FFFFFF"
+        }
+        GradientStop {
+            position: 0.51
+            color: mouse.containsMouse ? "#38FFFFFF" : "#10FFFFFF"
+        }
+        GradientStop {
+            position: 1
+            color: mouse.containsMouse ? "#70FFFFFF" : "#28FFFFFF"
+        }
+    }
+    Rectangle {
+        visible: me.on || me.glass
+        anchors.fill: parent
+        anchors.margins: 1
+        radius: me.radius - 1
+        color: "transparent"
+        border.color: "#70FFFFFF"
     }
     Row {
         id: row

@@ -1,21 +1,19 @@
-border.width: 1
-window.active.border.color: #38454A
-window.inactive.border.color: #2A3438
-window.active.title.bg.color: #1A2327
-window.inactive.title.bg.color: #1A2327
-window.active.label.text.color: #F0F6F8
+border.width: 4
+window.active.border.color: #23707F
+window.inactive.border.color: #294850
+window.active.label.text.color: #FFFFFF
 window.inactive.label.text.color: #8B989D
 window.active.button.unpressed.image.color: #F0F6F8
 window.inactive.button.unpressed.image.color: #A0BCC0
-window.button.width: 32
+window.button.width: 33
 window.titlebar.padding.width: 6
 window.titlebar.padding.height: 6
-window.label.text.justify: center
-window.button.height: 26
-window.button.spacing: 4
-window.button.hover.bg.color: #3A464B
+window.label.text.justify: left
+window.button.height: 22
+window.button.spacing: 2
+window.button.hover.bg.color: #00000000
 window.button.hover.bg.corner-radius: 8
-window.active.shadow.size: 40
+window.active.shadow.size: 48
 window.inactive.shadow.size: 24
 menu.items.bg.color: #1A2327
 menu.items.text.color: #F0F6F8
@@ -27,3 +25,13 @@ osd.label.text.color: #F0F6F8
 osd.border.color: #38454A
 snapping.overlay.region.bg.color: #1CB0C480
 snapping.overlay.edge.bg.color: #1CB0C480
+window.active.title.bg: Gradient SplitVertical
+window.active.title.bg.color: #2F7F8D
+window.active.title.bg.color.splitTo: #6FB4BF
+window.active.title.bg.colorTo: #1B5F6D
+window.active.title.bg.colorTo.splitTo: #23707F
+window.inactive.title.bg: Gradient SplitVertical
+window.inactive.title.bg.color: #2B4A52
+window.inactive.title.bg.color.splitTo: #486870
+window.inactive.title.bg.colorTo: #233F47
+window.inactive.title.bg.colorTo.splitTo: #294850

@@ -12,7 +12,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Boot:** systemd-boot, one self-contained file per system version, no shared config, never overwrite, automatic fallback, and a "Revive" rescue system on the drive. The ISO is that rescue system plus the installer.
 - **Hardware:** 64-bit PC first, then generic ARM64, then device profiles for phones and boards.
 - **Desktop:** our own, between MATE and KDE and very customizable; any other desktop can be installed. Start on labwc; measure Quickshell's RAM use before choosing it.
-- **Look:** `design-system/MASTER.md`: solid dark teal, one font family (Atkinson Hyperlegible). KDE-like layout, our own artwork. Default layout: one bottom taskbar.
+- **Look:** `design-system/MASTER.md`: dark teal; flat on the text screen, glass on the desktop. Our own artwork. Default layout: one bottom taskbar.
 - **Kernel versions:** current stable (7.3.x on 2026-12-29) for the system, current long-term (6.18.x) for rescue. Move to a new series only after a few point releases.
 - **Own apps** (Rust, one shared look and settings system): Control Center, Monitor (choke controls), Store, Revive (repair), and later Agent, a light coding harness.
 - **Music and radio:** one offline-first app with a taskbar mini player and reserved RAM. `mus-cli` is an optional downloads add-on.
@@ -57,7 +57,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 ## Desktop: what the user decided (2026-12-30)
 - Bottom bar like KDE's; the desktop switcher is not on it by default. Everything on it is a movable widget with its own settings, changed in a real editor (`Editor.qml`), not a list of switches.
 - **Addons:** folders with an info file and `main.lua`; Lua, not a language of our own. An addon can bring widgets, panels, shortcuts, search results, background jobs and settings. Each runs as its own limited process, so it can never freeze the desktop. One documentation page for people and agents, `revive addon new NAME`. Not built yet.
-- **Look is open.** Rejected so far: flat teal on teal ("too flat", "tech demo"), and frosted panels on a glossy 3D wave wallpaper with a centered clock ("very ai-designed"). Ask for references before designing again.
+- **Look: KDE's order and customizing, Windows 7's glass and depth**, with our own art (user: "I love kde and windows 7"). Rejected before: flat teal on teal ("too flat", "tech demo"), and frosted panels on 3D waves with a centered clock ("very ai-designed").
 - **Website:** GitHub Pages at thewafool.github.io/ReviveOS with downloads and a donate button (Cash App, $cashtag still needed). Never publish the credit union account number. Not built yet.
 - Repo: github.com/TheWafool/ReviveOS, public. Commit only with the GitHub noreply address, which is set in this repo.
 

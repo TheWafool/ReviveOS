@@ -70,14 +70,75 @@ Row {
 
             bar: me.bar
             width: wide ? me.opts.wide : height + 6
-            open: on
             label: modelData.windows[0]?.title ?? modelData.entry?.name ?? modelData.key
             onPressed: me.press(modelData)
             onMenu: me.choices(task, modelData)
 
+            still: true
+            // A pane of glass for open apps, a second one behind it for more windows.
+            Rectangle {
+                visible: task.count > 1
+                anchors.fill: parent
+                anchors.leftMargin: 6
+                radius: 4
+                color: "#24FFFFFF"
+                border.color: "#A0021217"
+            }
+            Rectangle {
+                id: pane
+                visible: task.count > 0 || task.hovered
+                anchors.fill: parent
+                anchors.rightMargin: task.count > 1 ? 4 : 0
+                radius: 4
+                border.color: "#C0021217"
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: task.on ? "#8CFFFFFF" : "#50FFFFFF"
+                    }
+                    GradientStop {
+                        position: 0.48
+                        color: task.on ? "#54FFFFFF" : "#28FFFFFF"
+                    }
+                    GradientStop {
+                        position: 0.5
+                        color: task.on ? "#30FFFFFF" : "#0CFFFFFF"
+                    }
+                    GradientStop {
+                        position: 1
+                        color: task.on ? "#60FFFFFF" : "#1CFFFFFF"
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    radius: 3
+                    color: "transparent"
+                    border.color: "#68FFFFFF"
+                }
+                // Light under the mouse.
+                Item {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    clip: true
+                    opacity: task.hovered ? 1 : 0
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 160
+                        }
+                    }
+                    Image {
+                        source: "light.svg"
+                        width: parent.width * 1.5
+                        height: parent.height * 1.6
+                        x: task.mouseX - width / 2
+                        y: parent.height * 0.25
+                    }
+                }
+            }
             Image {
-                x: task.wide ? 10 : (parent.width - width) / 2
-                y: (parent.height - height) / 2 - (task.wide ? 0 : 2)
+                x: task.wide ? 10 : (pane.width - width) / 2
+                anchors.verticalCenter: parent.verticalCenter
                 width: Math.round(Settings.height * me.opts.size / 100)
                 height: width
                 source: Quickshell.iconPath(task.modelData.entry?.icon ?? task.modelData.key, "application-x-executable")
@@ -89,24 +150,6 @@ Row {
                 width: parent.width - x - 8
                 height: parent.height
                 text: task.label
-            }
-            // One mark for each window, a long one for the app in use.
-            Row {
-                visible: task.count > 0 && me.opts.mark !== "none"
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 1
-                spacing: 3
-                Repeater {
-                    model: me.opts.mark === "line" ? 1 : Math.min(3, task.count)
-                    Rectangle {
-                        required property int index
-                        width: me.opts.mark === "line" ? task.width - 12 : task.on && index === 0 ? 16 : 5
-                        height: 3
-                        radius: 1.5
-                        color: task.on ? Theme.main : Theme.mist
-                    }
-                }
             }
         }
     }

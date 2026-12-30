@@ -115,7 +115,7 @@ PanelWindow {
     readonly property bool top_: look.place === "top"
     component Side: Glass {
         area: Qt.size(me.width, me.height)
-        cover: 0.8
+        cover: 0.72
         y: me.look.place === "top" ? Settings.height + 2 * Theme.gap + me.gap : Theme.gap
         width: Math.min(360, (me.width - 3 * Theme.gap) / 2)
         height: me.height - Settings.height - me.gap - 3 * Theme.gap

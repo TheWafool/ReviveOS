@@ -1,24 +1,44 @@
 import QtQuick
 
+// The round start button is larger than the bar and stands out of it.
 Part {
+    id: me
+    readonly property real ball: Math.min(bar.look?.height ?? 48, 60) * 1.2
+
     label: "Start"
-    width: height + 8 + (words.visible ? words.implicitWidth + 8 : 0)
-    open: bar.panel === "start"
+    still: true
+    width: ball - 6 + (words.visible ? words.implicitWidth + 10 : 0)
     onPressed: bar.toggle("start")
     Label {
         id: words
         visible: text !== ""
-        x: parent.height + 4
+        x: me.ball
         height: parent.height
-        text: parent.opts.text
+        text: me.opts.text ?? ""
         font.weight: Font.DemiBold
     }
     Image {
-        x: (parent.height + 8 - width) / 2
+        x: -3
         anchors.verticalCenter: parent.verticalCenter
-        source: "start.svg"
-        height: parent.height * 0.68
-        width: height * 40 / 44
+        anchors.verticalCenterOffset: -2
+        source: "orb.svg"
+        width: me.ball
+        height: me.ball
         sourceSize: Qt.size(width * 2, height * 2)
+    }
+    Image {
+        x: -3
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -2
+        source: "orb-hover.svg"
+        width: me.ball
+        height: me.ball
+        sourceSize: Qt.size(width * 2, height * 2)
+        opacity: me.hovered || me.bar.panel === "start" ? 1 : 0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 180
+            }
+        }
     }
 }

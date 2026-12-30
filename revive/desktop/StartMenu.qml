@@ -1,272 +1,350 @@
 import QtQuick
 import Quickshell
 
+// Two columns: on the left apps and the search, on the right places and power.
 Popup {
     id: menu
 
-    wide: 760
-    high: 580
+    wide: 520
+    high: 600
 
-    readonly property var groups: [["All apps", "", "view-app-grid-symbolic"], ["Internet", "Network", "globe"], ["Games", "Game", "input-gamepad"], ["Sound and video", "AudioVideo", "music-note-16th"], ["Graphics", "Graphics", "draw-brush"], ["Office", "Office", "document-edit"], ["Development", "Development", "code-context"], ["Tools", "Utility", "configure"], ["System", "System Settings", "computer"]]
-    property int group: 0
-    // Helper entries of a program that nobody starts by hand.
-    readonly property var hidden: ["footclient", "foot-server"]
-    readonly property var all: [...DesktopEntries.applications.values].filter(a => !a.noDisplay && !hidden.includes(a.id)).sort((a, b) => a.name.localeCompare(b.name))
-    readonly property var used: groups.map((g, i) => i).filter(i => i === 0 || inGroup(i).length > 0)
-    readonly property var shown: {
-        const t = field.text.trim().toLowerCase();
-        if (t === "")
-            return inGroup(group);
-        const at = a => a.name.toLowerCase().indexOf(t);
-        const hit = all.filter(a => at(a) >= 0 || [a.genericName, a.comment, ...a.keywords].some(w => (w ?? "").toLowerCase().includes(t)));
-        const rank = a => at(a) === 0 ? 0 : at(a) > 0 ? 1 : 2;
-        return hit.sort((a, b) => rank(a) - rank(b));
+    readonly property var kinds: [["Internet", "Network", "applications-internet"], ["Games", "Game", "applications-games"], ["Sound and video", "AudioVideo", "applications-multimedia"], ["Graphics", "Graphics", "applications-graphics"], ["Office", "Office", "applications-office"], ["Development", "Development", "applications-development"], ["Tools", "Utility", "applications-utilities"], ["System", "System Settings", "applications-system"]]
+    property bool everything: false
+    property string opened
+    readonly property string words: field.text.trim().toLowerCase()
+
+    // The rows of the list: an app, a folder of apps, or a line.
+    readonly property var rows: {
+        const app = (a, inside) => ({
+                    id: a.id + (inside ? "/" : ""),
+                    app: a,
+                    inside: inside
+                });
+        if (words !== "") {
+            const at = a => System.title(a).toLowerCase().indexOf(words);
+            const rank = a => at(a) === 0 ? 0 : at(a) > 0 ? 1 : 2;
+            return System.apps.filter(a => at(a) >= 0 || [a.name, a.genericName, a.comment, ...a.keywords].some(w => (w ?? "").toLowerCase().includes(words))).sort((a, b) => rank(a) - rank(b)).map(a => app(a, false));
+        }
+        if (!everything) {
+            const kept = Settings.pinned.map(id => System.apps.find(a => a.id === id)).filter(a => a);
+            const often = System.apps.filter(a => !kept.includes(a)).sort((a, b) => (Settings.used[b.id] ?? 0) - (Settings.used[a.id] ?? 0)).slice(0, Math.max(0, 9 - kept.length));
+            return [...kept.map(a => app(a, false)), {
+                    id: "line"
+                }, ...often.map(a => app(a, false))];
+        }
+        const out = [], used = new Set();
+        for (const k of kinds) {
+            const inside = System.apps.filter(a => !used.has(a) && a.categories.some(c => k[1].split(" ").includes(c)));
+            if (inside.length === 0)
+                continue;
+            inside.forEach(a => used.add(a));
+            out.push({
+                id: k[0],
+                folder: k,
+                count: inside.length
+            });
+            if (opened === k[0])
+                out.push(...inside.map(a => app(a, true)));
+        }
+        return [...out, ...System.apps.filter(a => !used.has(a)).map(a => app(a, false))];
     }
 
-    function inGroup(i: int): var {
-        const want = groups[i][1].split(" ");
-        return i === 0 ? all : all.filter(a => a.categories.some(c => want.includes(c)));
+    function start(app: var): void {
+        System.open(app);
+        done("");
     }
-    function open(app: var): void {
-        if (app)
-            System.open(app);
-        done();
+    function run(...command): void {
+        Quickshell.execDetached(command);
+        done("");
     }
-
+    function press(row: var): void {
+        if (row?.app)
+            start(row.app);
+        else if (row?.folder)
+            opened = opened === row.id ? "" : row.id;
+    }
+    function step(by: int): void {
+        let i = list.currentIndex + by;
+        if (rows[i]?.id === "line")
+            i += by;
+        if (i >= 0 && i < rows.length)
+            list.currentIndex = i;
+    }
     function ask(item: Item, app: var): void {
         const on = Settings.pinned.includes(app.id);
-        choices.show(item, [["Open", () => menu.open(app)], [on ? "Remove from taskbar" : "Keep on taskbar", () => Settings.pin(app.id, !on)]]);
+        choices.show(item, [["Open", () => menu.start(app)], [on ? "Remove from taskbar" : "Keep on taskbar", () => Settings.pin(app.id, !on)]]);
     }
 
     Menu {
         id: choices
         parentWindow: menu
     }
+
+    // Left: a dark sheet inside the glass.
     Rectangle {
-        id: search
-        x: 16
-        y: 16
-        width: parent.width - 32
-        height: 44
-        radius: Theme.control
-        color: Theme.sunken
-        border.width: 1
-        border.color: field.activeFocus ? Theme.pulse : Theme.edge
+        id: sheet
+        x: 8
+        y: 8
+        width: 306
+        height: parent.height - 16
+        radius: 5
+        color: Theme.paper
+        border.color: "#D0021217"
 
-        Symbol {
-            x: 14
-            anchors.verticalCenter: parent.verticalCenter
-            name: "search"
-        }
-        TextInput {
-            id: field
-            anchors.fill: parent
-            anchors.leftMargin: 46
-            anchors.rightMargin: 12
-            verticalAlignment: TextInput.AlignVCenter
+        ListView {
+            id: list
+            x: 5
+            y: 6
+            width: parent.width - 10
+            height: parent.height - 104
             clip: true
-            focus: true
-            color: Theme.white
-            selectionColor: Theme.main
-            selectedTextColor: Theme.ink
-            font.family: Theme.font
-            font.pixelSize: 16
-            Accessible.name: "Search"
-            onTextEdited: grid.currentIndex = 0
-            onAccepted: menu.open(menu.shown[grid.currentIndex])
-            Keys.onEscapePressed: text === "" ? menu.done() : text = ""
-            Keys.onDownPressed: grid.moveCurrentIndexDown()
-            Keys.onUpPressed: grid.moveCurrentIndexUp()
-            Keys.onLeftPressed: grid.moveCurrentIndexLeft()
-            Keys.onRightPressed: grid.moveCurrentIndexRight()
-            Component.onCompleted: forceActiveFocus()
+            boundsBehavior: Flickable.StopAtBounds
+            highlightMoveDuration: 0
+            model: menu.rows
 
-            Label {
-                anchors.fill: parent
-                visible: field.text === ""
-                text: "Search"
-                color: Theme.mist
-                font.pixelSize: 16
-            }
-        }
-    }
-    Column {
-        id: side
-        x: 12
-        anchors.top: search.bottom
-        anchors.topMargin: 12
-        width: 176
+            delegate: Item {
+                id: row
+                required property var modelData
+                required property int index
+                readonly property bool line: modelData.id === "line"
+                readonly property bool on: ListView.isCurrentItem && !line
+                readonly property bool small: menu.everything && menu.words === ""
 
-        Repeater {
-            model: menu.used
-            Rectangle {
-                id: kind
-                required property int modelData
-                readonly property bool on: modelData === menu.group && field.text === ""
+                width: list.width
+                height: line ? 11 : small ? 32 : 46
 
-                width: side.width
-                height: 40
-                radius: Theme.control
-                color: on ? Theme.raised : kindMouse.containsMouse ? Theme.hover : "transparent"
-                Accessible.role: Accessible.Button
-                Accessible.name: menu.groups[modelData][0]
-                Symbol {
+                Rectangle {
+                    visible: row.line
                     x: 12
+                    y: 5
+                    width: parent.width - 24
+                    height: 1
+                    color: Theme.edge
+                }
+                Rectangle {
+                    visible: row.on
+                    anchors.fill: parent
+                    anchors.bottomMargin: 1
+                    radius: 4
+                    border.color: "#7FE3EE"
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: "#304FD8E6"
+                        }
+                        GradientStop {
+                            position: 1
+                            color: "#804FD8E6"
+                        }
+                    }
+                }
+                Image {
+                    visible: !row.line
+                    x: row.modelData.inside ? 26 : 9
                     anchors.verticalCenter: parent.verticalCenter
-                    name: menu.groups[kind.modelData][2]
+                    width: row.small ? 22 : 34
+                    height: width
+                    source: row.line ? "" : row.modelData.folder ? Quickshell.iconPath(menu.kinds.find(k => k[0] === row.modelData.id)[2], "folder") : Quickshell.iconPath(row.modelData.app.icon, "application-x-executable")
+                    sourceSize: Qt.size(width, height)
                 }
                 Label {
-                    x: 42
+                    visible: !row.line
+                    x: (row.modelData.inside ? 26 : 9) + (row.small ? 32 : 46)
+                    width: parent.width - x - 30
                     height: parent.height
-                    width: parent.width - 50
-                    text: menu.groups[kind.modelData][0]
-                    color: kind.on ? Theme.white : Theme.mist
-                    font.weight: kind.on ? Font.DemiBold : Font.Normal
+                    text: row.modelData.folder ? row.modelData.id : row.modelData.app ? System.title(row.modelData.app) : ""
+                }
+                Label {
+                    visible: row.modelData.folder !== undefined
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    height: parent.height
+                    text: row.modelData.count ?? ""
+                    font.pixelSize: Theme.small
+                    color: Theme.mist
                 }
                 MouseArea {
-                    id: kindMouse
+                    enabled: !row.line
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: {
-                        field.text = "";
-                        menu.group = kind.modelData;
-                        grid.currentIndex = 0;
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPositionChanged: list.currentIndex = row.index
+                    onClicked: e => {
+                        if (e.button === Qt.LeftButton)
+                            menu.press(row.modelData);
+                        else if (row.modelData.app)
+                            menu.ask(row, row.modelData.app);
                     }
                 }
             }
-        }
-    }
-    GridView {
-        id: grid
-        anchors.left: side.right
-        anchors.leftMargin: 12
-        anchors.right: parent.right
-        anchors.rightMargin: 12
-        anchors.top: search.bottom
-        anchors.topMargin: 12
-        anchors.bottom: foot.top
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        cellWidth: Math.floor(width / 5)
-        cellHeight: 108
-        model: menu.shown
-        highlightMoveDuration: 0
-
-        delegate: Item {
-            id: tile
-            required property var modelData
-            required property int index
-
-            width: grid.cellWidth
-            height: grid.cellHeight
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 3
-                radius: Theme.control
-                color: tile.GridView.isCurrentItem ? Theme.hover : "transparent"
+            Label {
+                visible: list.count === 0
+                x: 12
+                y: 10
+                text: "Nothing found"
+                color: Theme.mist
             }
-            Image {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 14
-                width: 48
-                height: 48
-                source: Quickshell.iconPath(tile.modelData.icon, "application-x-executable")
-                sourceSize: Qt.size(48, 48)
+        }
+        Rectangle {
+            x: 12
+            y: parent.height - 97
+            width: parent.width - 24
+            height: 1
+            color: Theme.edge
+        }
+        Rectangle {
+            x: 5
+            y: parent.height - 92
+            width: parent.width - 10
+            height: 36
+            radius: 4
+            color: more.containsMouse ? Theme.hover : "transparent"
+            Symbol {
+                x: 12
+                anchors.verticalCenter: parent.verticalCenter
+                size: 16
+                name: menu.everything ? "go-previous" : "go-next"
             }
             Label {
-                x: 8
-                y: 68
-                width: parent.width - 16
-                height: 34
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignTop
-                wrapMode: Text.WordWrap
-                maximumLineCount: 2
-                lineHeight: 0.95
-                font.pixelSize: Theme.small
-                text: System.title(tile.modelData)
-            }
-            Rectangle {
-                visible: Settings.pinned.includes(tile.modelData.id)
-                x: parent.width / 2 + 20
-                y: 10
-                width: 8
-                height: 8
-                radius: 4
-                color: Theme.main
+                x: 40
+                height: parent.height
+                text: menu.everything ? "Back" : "All apps"
+                font.weight: Font.DemiBold
             }
             MouseArea {
+                id: more
                 anchors.fill: parent
                 hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onPositionChanged: grid.currentIndex = tile.index
-                onClicked: e => {
-                    if (e.button === Qt.RightButton)
-                        menu.ask(tile, tile.modelData);
-                    else
-                        menu.open(tile.modelData);
+                onClicked: {
+                    field.text = "";
+                    menu.everything = !menu.everything;
+                    list.currentIndex = 0;
                 }
             }
         }
-        Label {
-            visible: grid.count === 0
-            x: 12
-            y: 12
-            text: field.text === "" ? "No apps here yet" : "Nothing found"
-            color: Theme.mist
+        Rectangle {
+            x: 10
+            y: parent.height - 46
+            width: parent.width - 20
+            height: 34
+            radius: 4
+            color: "#F4FBFC"
+            border.color: field.activeFocus ? "#5ADDEA" : "#021217"
+            TextInput {
+                id: field
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 34
+                verticalAlignment: TextInput.AlignVCenter
+                clip: true
+                focus: true
+                color: "#10262C"
+                selectionColor: Theme.main
+                font.family: Theme.font
+                font.pixelSize: Theme.text
+                Accessible.name: "Search apps"
+                onTextChanged: list.currentIndex = 0
+                onAccepted: menu.press(menu.rows[list.currentIndex])
+                Keys.onEscapePressed: text === "" ? menu.done("") : text = ""
+                Keys.onDownPressed: menu.step(1)
+                Keys.onUpPressed: menu.step(-1)
+                Component.onCompleted: forceActiveFocus()
+                Label {
+                    anchors.fill: parent
+                    visible: field.text === ""
+                    text: "Search apps"
+                    color: "#55707A"
+                    font.italic: true
+                }
+            }
+            Image {
+                anchors.right: parent.right
+                anchors.rightMargin: 9
+                anchors.verticalCenter: parent.verticalCenter
+                source: "search.svg"
+                width: 16
+                height: 16
+                sourceSize: Qt.size(32, 32)
+            }
         }
     }
-    Rectangle {
-        id: foot
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 60
-        color: "#30000000"
-        bottomLeftRadius: Theme.round
-        bottomRightRadius: Theme.round
 
-        Rectangle {
-            id: face
-            x: 18
-            anchors.verticalCenter: parent.verticalCenter
-            width: 34
-            height: 34
-            radius: 17
-            gradient: Glow {}
-            Label {
-                anchors.centerIn: parent
-                color: Theme.ink
-                text: (Quickshell.env("USER") ?? "?").charAt(0).toUpperCase()
-                font.weight: Font.DemiBold
+    // The user's picture stands out of the top edge.
+    Glass {
+        id: face
+        x: 380
+        y: -34
+        width: 74
+        height: 74
+        radius: 7
+        cover: 0.15
+        shine: 34
+        Image {
+            anchors.fill: parent
+            anchors.margins: 6
+            source: "face.svg"
+            sourceSize: Qt.size(124, 124)
+        }
+    }
+    Column {
+        x: 322
+        y: 52
+        width: 190
+        Repeater {
+            model: [[Quickshell.env("USER") ?? "", "", true], ["Documents", "Documents", false], ["Pictures", "Pictures", false], ["Music", "Music", false], ["Downloads", "Downloads", false]].filter(() => System.files)
+            Place {
+                required property var modelData
+                width: 190
+                text: modelData[0]
+                bold: modelData[2]
+                onPressed: menu.run("xdg-open", Quickshell.env("HOME") + "/" + modelData[1])
             }
         }
-        Label {
-            anchors.left: face.right
-            anchors.leftMargin: 12
-            height: parent.height
-            text: Quickshell.env("USER") ?? ""
+        Item {
+            visible: System.files
+            width: 1
+            height: 12
         }
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
-            Round {
-                name: "system-log-out"
-                label: "Log out"
-                onPressed: Quickshell.execDetached(["labwc", "--exit"])
-            }
-            Round {
-                name: "system-reboot"
-                label: "Restart"
-                onPressed: Quickshell.execDetached(["systemctl", "reboot"])
-            }
-            Round {
-                name: "system-shutdown"
-                label: "Shut down"
-                onPressed: Quickshell.execDetached(["systemctl", "poweroff"])
-            }
+        Place {
+            width: 190
+            text: "Quick settings"
+            onPressed: menu.done("quick")
+        }
+        Place {
+            width: 190
+            text: "Edit taskbar"
+            onPressed: menu.done("edit")
+        }
+        Place {
+            width: 190
+            text: "Pause everything"
+            onPressed: menu.run("revive", "choke", "pause-all")
+        }
+        Place {
+            width: 190
+            text: "Repair"
+            onPressed: menu.run("revive", "desk", "open", "foot", "foot", "sudo", "revive")
+        }
+    }
+    Row {
+        x: 330
+        y: parent.height - 46
+        Press {
+            implicitWidth: 118
+            implicitHeight: 32
+            glass: true
+            text: "Shut down"
+            onPressed: menu.run("systemctl", "poweroff")
+        }
+        Press {
+            id: other
+            implicitWidth: 34
+            implicitHeight: 32
+            glass: true
+            icon: Quickshell.iconPath("go-next")
+            picture: 14
+            Accessible.name: "Restart or log out"
+            onPressed: choices.show(other, [["Restart", () => menu.run("systemctl", "reboot")], ["Log out", () => menu.run("labwc", "--exit")]])
         }
     }
 }

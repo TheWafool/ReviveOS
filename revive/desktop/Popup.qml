@@ -11,7 +11,11 @@ PanelWindow {
     property int wide: 400
     property int high: 400
     default property alias content: box.data
-    signal done
+    signal finished(string next)
+
+    function done(next: string): void {
+        finished(next ?? "");
+    }
 
     anchors {
         top: true
@@ -26,7 +30,7 @@ PanelWindow {
 
     MouseArea {
         anchors.fill: parent
-        onClicked: me.done()
+        onClicked: me.done("")
     }
     Glass {
         area: Qt.size(me.width, me.screen?.height ?? me.height)
@@ -36,6 +40,7 @@ PanelWindow {
         height: box.height
         opacity: box.opacity
         origin: Qt.point(0, 0)
+        cover: 0.5
     }
     Item {
         id: box

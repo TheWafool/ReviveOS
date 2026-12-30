@@ -34,11 +34,16 @@ Singleton {
         sink.audio.volume = Math.max(0, Math.min(1, v));
     }
 
+    // Opens folders, if a file manager is installed.
+    readonly property bool files: [...DesktopEntries.applications.values].some(a => a.categories.includes("FileManager"))
+    readonly property var apps: [...DesktopEntries.applications.values].filter(a => !a.noDisplay && !["footclient", "foot-server"].includes(a.id)).sort((a, b) => title(a).localeCompare(title(b)))
+
     // Some programs have names that say nothing.
     function title(app: var): string {
         return app.id === "foot" ? "Terminal" : app.name;
     }
     function open(app: var): void {
+        Settings.count(app.id);
         const words = app.runInTerminal ? ["foot", ...app.command] : app.command;
         Quickshell.execDetached({
             command: ["revive", "desk", "open", app.runInTerminal ? "foot" : app.startupClass || app.id, ...words],

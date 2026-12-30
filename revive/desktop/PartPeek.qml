@@ -6,7 +6,7 @@ Part {
     property var away: []
 
     label: "Show desktop"
-    width: opts.look === "icon" ? height : 14
+    width: opts.look === "icon" ? height : 16
     onPressed: {
         const open = [...ToplevelManager.toplevels.values].filter(w => !w.minimized);
         if (open.length > 0) {
@@ -25,12 +25,20 @@ Part {
         anchors.centerIn: parent
         name: "user-desktop"
     }
+    // A pane of glass at the end of the bar.
     Rectangle {
         visible: me.opts.look !== "icon"
-        anchors.centerIn: parent
-        width: 3
-        height: parent.height * 0.5
-        radius: 1.5
-        color: parent.hovered ? Theme.white : Theme.edge
+        anchors.fill: parent
+        anchors.leftMargin: 2
+        radius: 3
+        color: me.hovered ? "#60FFFFFF" : "#1CFFFFFF"
+        border.color: "#90021217"
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: 2
+            color: "transparent"
+            border.color: "#48FFFFFF"
+        }
     }
 }

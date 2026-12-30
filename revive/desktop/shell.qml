@@ -77,13 +77,13 @@ ShellRoot {
     LazyLoader {
         active: root.panel === "start"
         StartMenu {
-            onDone: root.panel = ""
+            onFinished: next => root.panel = next
         }
     }
     LazyLoader {
         active: root.panel === "calendar"
         Calendar {
-            onDone: root.panel = ""
+            onFinished: next => root.panel = next
         }
     }
     LazyLoader {
@@ -96,7 +96,7 @@ ShellRoot {
     LazyLoader {
         active: root.panel === "quick"
         Quick {
-            onDone: root.panel = ""
+            onFinished: next => root.panel = next
         }
     }
 }

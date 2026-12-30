@@ -45,16 +45,9 @@ Singleton {
                         name: "Icon size",
                         kind: "slider",
                         from: 45,
-                        to: 80,
+    to: 80,
                         unit: "%",
                         usual: 58
-                    },
-                    {
-                        key: "mark",
-                        name: "Mark for open apps",
-                        kind: "choice",
-                        choices: [["dots", "Dots"], ["line", "Line"], ["none", "None"]],
-                        usual: "dots"
                     }
                 ]
             },

@@ -10,6 +10,8 @@ Singleton {
     // Widgets from left to right: { id, type, set }. `set` holds changed options only.
     readonly property var bar: data.bar
     readonly property var pinned: data.pinned
+    // How often each app was started.
+    readonly property var used: data.used
     // How the bar looks, see `usual`.
     readonly property var look: Object.assign({}, usual, data.look)
     readonly property int height: look.height
@@ -20,9 +22,9 @@ Singleton {
             align: "center",
             hide: "never",
             back: "solid",
-            floating: true,
-            height: 48,
-            corners: 16
+            floating: false,
+            height: 46,
+            corners: 0
         })
     // Ready-made bars. They keep the pinned apps.
     readonly property var layouts: [
@@ -32,9 +34,11 @@ Singleton {
             bar: ["start", "tasks", "spacer", "tray", "status", "clock", "peek"]
         },
         {
-            name: "Centered",
+            name: "Floating",
             look: {
-                height: 52
+                floating: true,
+                corners: 10,
+                height: 50
             },
             bar: ["spacer", "start", "tasks", "spacer", "tray", "status", "clock"]
         },
@@ -55,8 +59,9 @@ Singleton {
             name: "Dock",
             look: {
                 wide: "fit",
+                floating: true,
                 height: 60,
-                corners: 20,
+                corners: 14,
                 hide: "maximized"
             },
             bar: ["start", ["tasks", {
@@ -113,6 +118,11 @@ Singleton {
         data.bar = l.bar.map(make);
         data.look = l.look;
     }
+    function count(id: string): void {
+        data.used = Object.assign({}, data.used, {
+            [id]: (data.used[id] ?? 0) + 1
+        });
+    }
     function pin(id: string, on: bool): void {
         data.pinned = on ? [...pinned, id] : pinned.filter(p => p !== id);
     }
@@ -134,6 +144,7 @@ Singleton {
                     }))
             property var look: ({})
             property var pinned: ["foot"]
+            property var used: ({})
         }
     }
 }

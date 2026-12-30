@@ -11,6 +11,7 @@ Rectangle {
     property bool open: false
     property bool still: false
     readonly property bool hovered: mouse.containsMouse
+    readonly property real mouseX: mouse.mouseX
     signal pressed
     signal menu
     signal wheeled(real steps)

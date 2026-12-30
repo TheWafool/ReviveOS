@@ -6,15 +6,17 @@ import Quickshell
 Singleton {
     // Surfaces are a neutral dark tone; the wallpaper shines through and colors them.
     readonly property color base: "#0B1316"
-    readonly property color panel: "#161E22"
-    readonly property color raised: "#12FFFFFF"
-    readonly property color hover: "#22FFFFFF"
-    readonly property color edge: "#1CFFFFFF"
+    readonly property color panel: "#0C2D36"
+    readonly property color raised: "#1AFFFFFF"
+    readonly property color hover: "#30FFFFFF"
+    readonly property color edge: "#38FFFFFF"
     readonly property color sunken: "#38000000"
+    // The sheet that lists lie on, inside the glass.
+    readonly property color paper: "#F0182328"
     readonly property color ink: "#04181C"
 
     readonly property color white: "#F2F6F7"
-    readonly property color mist: "#A9B5BA"
+    readonly property color mist: "#BCD0D5"
     // Only for what is on, open or in use.
     readonly property color main: "#2BBFD3"
     readonly property color deep: "#15889C"
@@ -31,7 +33,7 @@ Singleton {
     readonly property int title: 19
 
     readonly property int gap: 8
-    readonly property int round: 14
-    readonly property int control: 8
+    readonly property int round: 8
+    readonly property int control: 5
     readonly property int quick: 110
 }

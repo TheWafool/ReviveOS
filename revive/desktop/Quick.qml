@@ -11,7 +11,7 @@ Popup {
 
     Item {
         focus: true
-        Keys.onEscapePressed: quick.done()
+        Keys.onEscapePressed: quick.done("")
     }
     Column {
         id: body
@@ -86,7 +86,7 @@ Popup {
             state_: "Same as the Pause key, or Super and Esc"
             onPressed: {
                 Quickshell.execDetached(["revive", "choke", "pause-all"]);
-                quick.done();
+                quick.done("");
             }
         }
     }
