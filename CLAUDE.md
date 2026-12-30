@@ -33,7 +33,15 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Text screen:** `screen.rs` (character grid, colors, console font), `window.rs` (the one window: lists, forms, buttons, package chooser), `logo.rs`, `splash.rs` (startup animation, its own process). `ui.rs` falls back to plain lines without a real terminal, or with `REVIVE_PLAIN=1`. The console can only use the first 8 colors as backgrounds.
 - **Installer data:** `extras.txt` (package groups) and `keyboards.txt`. Fish becomes the login shell when it is ticked; if a login shell's package goes away, that user gets Bash.
 
+## Repair kit
+- Ventoy's engine under our menu (`tools/kit/`), plus `/revive-kit/` on the stick: `tools.sqfs` (programs), `ai/` (official Claude Code), `private.vault` (encrypted login), `revive`. Code: `kit.rs`, `other.rs` (repairs other Linux and Windows systems), `vault.rs`.
+- The rescue system mounts the stick read-only at `/run/stick` and links the tools in. It has no udev and leaves out gconv, so tools that need either must be tested there.
+- The AI helper runs in memory; a guard process wipes its folder however it ends. The Claude Code binary may be on a private stick but not be offered for download.
+- `tools/kit.sh` builds the stick's folder, `tools/kit-to-stick.sh /dev/sdX` copies it to a stick that has Ventoy and compares it. It deletes nothing.
+- One ISO for both editions: the installer's first page asks Home or Server.
+
 ## Build and test
+- Kit: `tests/kit.sh source|make|start` (virtual sticks), `tests/repair-others.sh arch|debian|windows` (breaks and repairs real systems), `tests/kit-ai.py` (looks for traces), `tests/tool.sh` (only the program). `CACHE=unsafe` makes throwaway VMs much faster. `tests/watch.py VM...` shows running VMs live for the user.
 - `tests/update.sh VM` updates a running test PC to the current code. `tests/mirror.py` keeps downloads for tests (`mirror =` in revive.conf). `tests/mouse.py` uses the mouse (exact coordinates, 1280x800). `tools/art/wallpaper.py` draws the wallpaper; icons for built-in apps are in `revive/desktop/data/icons`.
 - `tools/make-catalog.sh` (package list), then `tools/build.sh` (`FAST=1` for a quick, larger ISO). Output: `~/.cache/reviveos/out`. `tools/quick.sh VM` swaps only the program into a running VM.
 - `tests/vm.sh` runs invisible VMs. `tests/golden.sh` makes a clean install, `tests/break.sh CASE` breaks a copy (fstab, accounts, systemd, target, hang, disk, network) and checks that it comes back. `tests/wizard.sh DIR VM` installs through the pages and photographs them. `tests/look.sh DIR` photographs the startup. `tests/try.sh` opens a window for the user. `tests/wifi-parts.sh` packs a simulated Wi-Fi router.
@@ -50,7 +58,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **In-place installer** (after build 1): an app for Windows, later Linux, that shrinks the system, makes its own boot partition and restarts into Revive with the answers. "Replace" also installs next to the old system first, copies and checks the user's files, and removes the old system only later, when the user says so. Watch out for BitLocker, too little space, 100 MB EFI partitions and power loss.
 - **Build 2:** desktop, own apps, anti-choke daemon and choke key. Plan and order: `docs/build-2.md`.
 - **Build 3** (user's ideas, 2026-12-30): games, music and small apps as groups in the package chooser; `revive-devtools`, one package with everything needed to maintain and build ReviveOS plus its documentation; full (offline) editions for desktop and server. Server netinstall: a "Desktop or server?" question in the same ISO, unless the user wants a separate one. Offline packages must be read from the drive, not loaded into memory with the rescue system.
-- **Build 4: repair kit.** A Ventoy-like USB stick: file storage, starting and writing ISOs, repairing other Linux and Windows PCs and Intel Macs, and an AI helper that runs the official tools with the user's own subscriptions (login encrypted on the stick). Microsoft's repair tools cannot be shipped.
+- **Repair kit** (built before build 3 at the user's wish): see "Repair kit" below. Microsoft's repair tools cannot be shipped. Still to do: a launcher for Claude on a running Windows PC (needs a Windows Rust target), Codex.
 - **Documentation:** in depth, in `docs/`, shipped with every version and readable offline by people and AI models. Start it in build 2.
 - **Hosting (proposed, not decided):** GitHub Releases in a public repo for our own packages and the signed catalogs. Everything else comes from cache.nixos.org.
 
@@ -64,5 +72,6 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 ## Status
 - Build 1 (terminal system) works in VMs, 2026-12-29. Real hardware is untested.
 - Build 2, step 1 (new Revive look, installer, fish): works in VMs, 2026-12-30. Steps 2 to 4 (graphics, sound, login screen, guard with choke key, first desktop) run in a VM: `pkg install revive-desktop`. Tested there by mouse: start menu, right-click menus, calendar, quick settings, minimizing, and the taskbar editor (drag in, drag off, undo, ready-made bars). Idle memory with the desktop: 669 MB in total.
+- Repair kit, 2026-12-29: in VMs it starts through Ventoy, installs Home and Server, and repairs a broken Arch, Debian and Windows 10 (boot files). Not tested: a real PC, logging in to Claude, Windows password and registry repair, copying a failing drive, finding deleted files.
 - Anti-choke experiment: passed (`experiments/anti-choke/`).
 - Steam and Roblox Studio (Vinegar) reach their login screens from Nixpkgs (`experiments/nix-apps/`). GPUs need `/run/opengl-driver` to link to Nix's Mesa.
