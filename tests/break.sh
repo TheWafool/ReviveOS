@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.."; d=$HOME/.cache/reviveos/vm; c=$1; v=b-$c
 tests/vm.sh stop "$v" 2>/dev/null; rm -rf "$d/$v"; mkdir -p "$d/$v"; cp "$d/golden/vars.fd" "$d/$v/"
 qemu-img create -q -f qcow2 -b "$d/golden/disk.qcow2" -F qcow2 "$d/$v/disk.qcow2"
-u=/etc/systemd/system; limit=150
+u=/etc/systemd/system; limit=${LIMIT:-150}
 case $c in
   fstab) x='echo "UUID=00000000-dead-beef-0000-000000000000 /mnt/games ext4 defaults 0 2" >> /etc/fstab; echo "oops this" >> /etc/fstab' ;;
   accounts) x=': > /etc/passwd; echo junk > /etc/shadow; rm /etc/group' ;;

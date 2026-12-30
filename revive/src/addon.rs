@@ -159,7 +159,9 @@ pub fn main(args: &[String]) -> Result<()> {
         }
         "on" => {
             find(name()?)?;
-            tell(&["set", name()?, "true"])
+            tell(&["set", name()?, "true"])?;
+            crate::ui::good("It is on. Right-click the desktop or the taskbar to add its widget.");
+            Ok(())
         }
         "off" => tell(&["set", name()?, "false"]),
         "key" => tell(&["key", name()?, args.get(2).context("which key?")?]),

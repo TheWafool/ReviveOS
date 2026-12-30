@@ -27,8 +27,11 @@ Item {
         y = Math.max(0, Math.min(area.height - height - 60, it.y * area.height));
     }
 
+    // On small widgets the two buttons sit outside, or they would cover what it shows.
+    readonly property bool small: height < 90
     HoverHandler {
         id: hover
+        margin: me.small ? 34 : 0
     }
     Glass {
         anchors.fill: parent
@@ -46,8 +49,8 @@ Item {
     Row {
         visible: hover.hovered || hold.drag.active
         anchors.right: parent.right
-        anchors.margins: 4
-        anchors.top: parent.top
+        anchors.rightMargin: 4
+        y: !me.small ? 4 : me.y < 34 ? me.height + 2 : -30
         spacing: 2
         Rectangle {
             width: 28
