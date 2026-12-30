@@ -7,7 +7,7 @@ use crate::init::btrfs_id;
 use crate::store::{self, Store, write_atomic};
 use crate::sys::{self, Mounted};
 use crate::ui::{self, size};
-use crate::version::{System, Version, now};
+use crate::version::{App, System, Version, now};
 use crate::window::{self, Button, Field, Group, Pick};
 use crate::{activate, net, pkg, say};
 use anyhow::{Context, Result, bail, ensure};
@@ -128,21 +128,17 @@ fn groups() -> Result<Vec<Group>> {
     let catalog = catalog::Catalog::open(Path::new(CATALOG))?;
     let mut out: Vec<Group> = Vec::new();
     for l in table(include_str!("extras.txt")) {
-        let [name, about] = l[..] else {
-            bail!("the package list has a bad line: {l:?}")
-        };
-        let (kind, name) = name.split_at(1);
+        let (kind, name) = l[0].split_at(1);
         let name = name.trim().to_owned();
-        let about = about.to_owned();
         if kind == "=" {
             out.push(Group {
                 name,
-                about,
                 open: false,
                 items: Vec::new(),
             });
         } else if let Some(g) = out.last_mut() {
             let on = kind == "+";
+            let about = l.get(1).copied().unwrap_or_default().to_owned();
             g.items.push(Pick { name, about, on });
         }
     }
@@ -237,7 +233,14 @@ fn places() -> Result<Vec<Place>> {
     Ok(out)
 }
 
-const STEPS: usize = 6;
+const STEPS: [&str; 6] = [
+    "Disk",
+    "Keyboard",
+    "Time zone",
+    "Account",
+    "Packages",
+    "Install",
+];
 
 /// Asks everything, one page at a time. Esc goes back a page and keeps the answers.
 fn questions() -> Result<Option<Answers>> {
@@ -247,32 +250,28 @@ fn questions() -> Result<Option<Answers>> {
     let mut groups = groups()?;
     let mut fields = [
         Field::new("Your user name", "", "small letters, such as sam"),
-        Field::secret(
-            "Password",
-            "",
-            "for logging in and for changes to the system",
-        ),
+        Field::secret("Password", "", "also needed for changes to the system"),
         Field::secret("Password again", "", ""),
-        Field::new("Name of this PC", "revive", "how other devices see it"),
+        Field::new("Name of this PC", "revive", "as seen on your network"),
     ];
     let (mut place, mut keyboard, mut zone) = (0, 0, None);
-    let mut at = 1;
+    let mut at: usize = 1;
     let pairs = |v: Vec<(String, String)>| v;
     loop {
         let page = |title: &str, about: &str| {
             window::page(title, about);
-            window::step(at, STEPS);
+            window::steps(&STEPS, at.saturating_sub(1));
         };
         let next = match at {
             0 => return Ok(None),
             1 => {
                 page(
                     "Where should ReviveOS go?",
-                    "Nothing changes until the last page.",
+                    "Nothing is changed until the last step.",
                 );
                 let items = places.iter().map(|p| match p.space {
                     Space::Free => (
-                        "Next to what is there".to_owned(),
+                        "Install alongside".to_owned(),
                         format!("Keeps {}. Uses {}", p.holds, p.label),
                     ),
                     Space::Whole if p.holds.is_empty() => (
@@ -289,10 +288,7 @@ fn questions() -> Result<Option<Answers>> {
                 pick.is_some()
             }
             2 => {
-                page(
-                    "Which keyboard do you have?",
-                    "It is used from the next page on.",
-                );
+                page("Keyboard", "");
                 let items = keyboards
                     .iter()
                     .map(|k| (k[1].to_owned(), String::new()))
@@ -308,10 +304,7 @@ fn questions() -> Result<Option<Answers>> {
                 pick.is_some()
             }
             3 => {
-                page(
-                    "Where are you?",
-                    "Sets the clock. Type a city or a country to search.",
-                );
+                page("Time zone", "Type a city or country.");
                 let items = zones.iter().map(|z| (z.1.clone(), z.2.clone())).collect();
                 let guess = keyboards[keyboard].get(2).copied().unwrap_or_default();
                 let start = zone
@@ -322,10 +315,7 @@ fn questions() -> Result<Option<Answers>> {
                 pick.is_some()
             }
             4 => {
-                page(
-                    "Who are you?",
-                    "This account can change the system with its password.",
-                );
+                page("Your account", "");
                 window::form(&mut fields, |f| {
                     let rule = "use a-z, 0-9 and -, starting with a letter";
                     if !good_name(&f[0].value, 31) {
@@ -344,14 +334,11 @@ fn questions() -> Result<Option<Answers>> {
                 })?
             }
             5 => {
-                page(
-                    "What should come with it?",
-                    "Tick a whole group, or open it with → and choose. All of this can be changed later.",
-                );
+                page("Packages", "You can add and remove these later with pkg.");
                 window::chooser(&mut groups)?
             }
             _ => {
-                page("Ready to install", "Check your choices.");
+                page("Ready to install", "");
                 let p = &places[place];
                 let extras: usize = groups
                     .iter()
@@ -441,13 +428,7 @@ fn taken(name: &str) -> bool {
     NAMES.contains(&name) || name.starts_with("systemd-")
 }
 
-const STAGES: [&str; 5] = [
-    "Prepare the disk",
-    "Download ReviveOS",
-    "Download your packages",
-    "Set up your account and settings",
-    "Make it start by itself",
-];
+const STAGES: [&str; 5] = ["Disk", "ReviveOS", "Packages", "Settings", "Boot files"];
 
 pub fn main(args: &[String]) -> Result<()> {
     ensure!(sys::is_root(), "the installer needs administrator rights");
@@ -485,8 +466,8 @@ pub fn main(args: &[String]) -> Result<()> {
     net::need_internet()?;
     let Some(a) = questions()? else { return Ok(()) };
     a.check()?;
-    window::page("Installing ReviveOS", "Keep the PC on and connected.");
-    window::stages(&STAGES);
+    window::page("Installing ReviveOS", "Leave the PC on.");
+    window::steps(&STAGES, 0);
     net::need_internet()?;
     install(&a)?;
     window::page("ReviveOS is installed", "");
@@ -504,6 +485,35 @@ pub fn main(args: &[String]) -> Result<()> {
     }
     drop(opened);
     Ok(())
+}
+
+/// Installs the chosen packages. A problem with one must not stop the installation or
+/// take the others with it.
+fn extras(store: &mut Store, catalog: &catalog::Catalog, names: &[String]) -> Vec<App> {
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let found = catalog.look_up(names).unwrap_or_else(|e| {
+        ui::warn(&format!("Your packages could not be looked up: {e:#}"));
+        Vec::new()
+    });
+    let (closed, open): (Vec<_>, Vec<_>) = found.into_iter().flatten().partition(|p| p.closed);
+    // The open ones download together, which is much faster.
+    let mut groups = vec![open];
+    groups.extend(closed.into_iter().map(|p| vec![p]));
+    let mut apps = Vec::new();
+    for g in groups.into_iter().filter(|g| !g.is_empty()) {
+        let names: Vec<String> = g.iter().map(|p| p.name.clone()).collect();
+        match pkg::to_apps(store, catalog, g) {
+            Ok(a) => apps.extend(a),
+            Err(e) => ui::warn(&format!(
+                "Not installed: {} ({e:#}). Try later with pkg install.",
+                names.join(", ")
+            )),
+        }
+    }
+    apps.sort_by(|a, b| a.name.cmp(&b.name));
+    apps
 }
 
 /// Creates the two partitions and returns (boot, system).
@@ -557,7 +567,7 @@ fn partition(disk: &str, space: Space) -> Result<(PathBuf, PathBuf)> {
 }
 
 pub fn install(a: &Answers) -> Result<()> {
-    window::stage(0);
+    window::step(0);
     say!("\nPreparing {}...", a.disk);
     let (boot_dev, root_dev) = partition(&a.disk, a.space)?;
     let (b, r) = (boot_dev.to_string_lossy(), root_dev.to_string_lossy());
@@ -616,31 +626,19 @@ pub fn install(a: &Answers) -> Result<()> {
         apps: Vec::new(),
     };
     let mut store = Store::open(target)?;
-    window::stage(1);
+    window::step(1);
     store.fetch(&v.base.paths())?;
     pkg::firmware(&system, &mut store, &v)?;
-    window::stage(2);
-    // Extras must never stop the installation.
-    if !a.extras.is_empty() {
-        let found = catalog
-            .find(&a.extras)
-            .and_then(|p| pkg::to_apps(&mut store, &catalog, p));
-        match found {
-            Ok(apps) => v.apps = apps,
-            Err(e) => ui::warn(&format!(
-                "Your extra packages could not be installed ({e:#}). ReviveOS itself is fine; add them later with pkg install."
-            )),
-        }
-        v.apps.sort_by(|a, b| a.name.cmp(&b.name));
-    }
-    window::stage(3);
+    window::step(2);
+    v.apps = extras(&mut store, &catalog, &a.extras);
+    window::step(3);
     say!("Setting up the system...");
     system.create(&v, Path::new("/bin/revive"))?;
     system.set_current(1)?;
     let fish = v.apps.iter().any(|a| a.name == "fish");
     settings(target, a, &root_id, &boot_id, fish)?;
 
-    window::stage(4);
+    window::step(4);
     say!("Writing the boot files...");
     let b = Boot {
         sys: &system,
@@ -816,7 +814,7 @@ mod tests {
     #[test]
     fn tables_are_complete() {
         for l in table(include_str!("extras.txt")) {
-            assert!(l.len() == 2 && !l[1].is_empty(), "{l:?}");
+            assert_eq!(l.len(), if l[0].starts_with('=') { 1 } else { 2 }, "{l:?}");
             assert!(
                 ["= ", "+ ", "- "].iter().any(|k| l[0].starts_with(k)),
                 "{l:?}"

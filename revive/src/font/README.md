@@ -1,4 +1,3 @@
-Console font for the text screen, made by `tools/font.py` from Terminus Font 4.49.1
-(Copyright (c) 2020 Dimitar Toshkov Zhekov, SIL Open Font License 1.1, https://openfontlicense.org).
-It holds 256 of its characters plus our own half blocks and round corners, so it is a modified
-version and does not use the original name.
+Font for the text screen, made by `tools/font.py` from Atkinson Hyperlegible Mono Medium
+(Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors, SIL Open Font License 1.1,
+https://openfontlicense.org). Lines, blocks, arrows and signs are our own drawings.

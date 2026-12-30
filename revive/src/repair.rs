@@ -5,7 +5,7 @@ use crate::disks::{self, Installed};
 use crate::store::{self, Store};
 use crate::ui::{self, size};
 use crate::version::{System, Version};
-use crate::{activate, ai, etc, net, pkg, say, setup, sys, window};
+use crate::{activate, etc, net, pkg, say, setup, sys, window};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::HashSet;
 use std::fs;
@@ -58,31 +58,19 @@ pub fn menu(auto: bool) -> Result<()> {
             back()?;
         }
     }
-    let mut items = vec![entry(
-        "Repair this PC",
-        "Finds out what is wrong, and fixes it",
-        crate::auto::main,
-    )];
+    let mut items = vec![entry("Repair this PC", "", crate::auto::main)];
     if rescue {
-        items.push(entry(
-            "Install ReviveOS",
-            "Next to what is there, or on a whole disk",
-            || setup::main(&[]),
-        ));
-        items.push(entry(
-            "Get my files",
-            "Copies them to another drive",
-            rescue_files,
-        ));
+        items.push(entry("Install ReviveOS", "", || setup::main(&[])));
+        items.push(entry("Get my files", "to another drive", rescue_files));
     }
-    items.push(entry("Wi-Fi", "Connects to a wireless network", net::wifi));
+    items.push(entry("Wi-Fi", "", net::wifi));
     items.push(entry(
         "More tools",
-        "Undo, check, boot files, AI help, terminal",
+        "undo, check, boot files, terminal",
         more,
     ));
     items.push(entry("Restart or shut down", "", power));
-    let title = "What do you want to do?";
+    let title = "Revive";
     while choose(
         title,
         concat!("ReviveOS ", env!("CARGO_PKG_VERSION")),
@@ -126,30 +114,13 @@ fn back() -> Result<()> {
 
 fn more() -> Result<()> {
     let mut items = vec![
-        entry(
-            "Undo",
-            "Goes back to an earlier version of the system",
-            undo,
-        ),
-        entry(
-            "Check",
-            "Finds and fixes damaged packages, settings and disk errors",
-            check,
-        ),
-        entry("Fix boot", "Rebuilds everything needed to start", fix_boot),
-        entry(
-            "Ask for help",
-            "A small AI helper, for what the rest cannot fix",
-            ai::main,
-        ),
-        entry("Terminal", "Type commands yourself", terminal),
+        entry("Undo", "back to an earlier version of the system", undo),
+        entry("Check", "packages, settings and disk errors", check),
+        entry("Fix boot", "rebuild the boot files", fix_boot),
+        entry("Terminal", "", terminal),
     ];
     if !in_rescue() {
-        items.push(entry(
-            "Restart into Revive",
-            "The full rescue system",
-            restart_rescue,
-        ));
+        items.push(entry("Restart into Revive", "", restart_rescue));
     }
     while choose("More tools", "", &items)? {}
     window::page("", "");

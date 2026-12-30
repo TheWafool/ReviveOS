@@ -1,36 +1,36 @@
 # Packages the installer offers. The names are those of `pkg search`.
-# = Group | what it is for
-# + package | what it does        (ticked at first)
-# - package | what it does        (not ticked at first)
+# = Group
+# + package | what it is        (ticked at first)
+# - package | what it is        (not ticked at first)
 
-= Friendly terminal | Suggestions as you type, colors and a clean prompt
-+ fish | The command line itself. Without it you get plain Bash
-+ eza | Lists files with colors and icons
-+ bat | Shows files with colors and line numbers
-+ fzf | Finds anything as you type
-+ fastfetch | Shows your PC's details at login
+= Terminal
++ fish | the shell. Without it you get bash
++ eza | ls with colors
++ bat | cat with colors and line numbers
++ fzf | fuzzy finder
++ fastfetch | PC details at login
 
-= Everyday tools | Small helpers most people end up needing
-+ btop | Shows what uses the processor and memory
-+ ripgrep | Searches inside files, very fast
-+ fd | Finds files by name
-+ _7zz | Opens and makes 7z, zip, rar and other archives
-+ unzip | Opens zip files
-+ tealdeer | Short examples for commands: tldr tar
-+ ncdu | Shows what fills up a disk
+= Tools
++ btop | processor, memory and disk use
++ ripgrep | search inside files
++ fd | find files by name
++ p7zip | 7z and other archives
++ unzip | zip files
++ tealdeer | short command examples
++ ncdu | what fills up the disk
 
-= Developer tools | For writing programs
-- git | Keeps the history of your code
-- gh | GitHub from the terminal
+= Development
+- git | version control
+- gh | GitHub in the terminal
 - gcc | C and C++ compiler
-- gnumake | Builds projects that have a Makefile
+- gnumake | make
 - python3 | Python
 - nodejs | JavaScript
 - rustup | Rust
-- neovim | Text editor for the terminal
-- claude-code | Coding helper by Anthropic. Closed source, needs an account
+- neovim | text editor
+- claude-code | Claude in the terminal, needs an account
 
-= Sound and video | For the terminal. Players come with the desktop
-- ffmpeg | Converts sound and video
-- yt-dlp | Downloads video and sound from websites
-- cmus | Music player
+= Sound and video
+- ffmpeg | convert sound and video
+- yt-dlp | download from websites
+- cmus | music player

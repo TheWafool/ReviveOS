@@ -818,7 +818,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
         store::remove(&root.join(STATE))?;
         store::remove(&root.join(FAILED))?;
         bail!(
-            "Revive tried everything it can do by itself. Your files are safe on the disk.\n     Next: Ask for help, or Get my files and then Install ReviveOS again"
+            "Revive tried everything it can do by itself. Your files are safe on the disk.\n     Next: Get my files, and then Install ReviveOS again"
         );
     }
     say!("\nRebuilding the boot files...");

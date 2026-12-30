@@ -1,5 +1,5 @@
-//! Revive's window: one centered box that every page is shown in, with the logo in its
-//! corner. Works on the PC's own text screen and in any terminal of at least 80x24.
+//! Revive's window: every page is shown in the same place, on one solid sheet, with the logo
+//! top right (see design-system/MASTER.md). Works on the PC's own text screen and in any terminal of at least 80x24.
 
 use crate::logo;
 use crate::screen::{self, Color, Grid, Kind};
@@ -43,9 +43,8 @@ struct Window {
     grid: Grid,
     title: String,
     about: String,
-    /// The current step and how many there are.
-    steps: Option<(usize, usize)>,
-    stages: Option<(Vec<String>, usize)>,
+    /// The names of all steps and the current one.
+    steps: Option<(Vec<String>, usize)>,
     log: Vec<(Option<Mark>, String)>,
     bar: Option<(String, f64)>,
     logo: Option<(usize, usize, Vec<Color>)>,
@@ -97,26 +96,27 @@ pub fn open() -> Option<Open> {
     }
     let kind = Kind::of(fd);
     if kind == Kind::Console {
+        // The colors first: the edges beside the text are only painted with the font.
+        let _ = screen::send(&screen::colors());
         screen::readable_font(fd);
     }
     let (cols, rows) = screen::size(fd)?;
     if cols < 80 || rows < 24 {
+        if kind == Kind::Console {
+            let _ = screen::send(&screen::normal());
+        }
         return None;
     }
     terminal::enable_raw_mode().ok()?;
-    let mut start = Vec::new();
-    match kind {
-        Kind::Console => start.extend(screen::colors()),
-        Kind::Window | Kind::Simple => start.extend(b"\x1b[?1049h"),
-    }
-    start.extend(b"\x1b[?25l");
-    let _ = screen::send(&start);
+    let _ = screen::send(match kind {
+        Kind::Console => b"\x1b[?25l",
+        Kind::Window | Kind::Simple => b"\x1b[?1049h\x1b[?25l",
+    });
     *lock() = Some(Window {
         grid: Grid::new(cols, rows, kind),
         title: String::new(),
         about: String::new(),
         steps: None,
-        stages: None,
         log: Vec::new(),
         bar: None,
         logo: None,
@@ -161,29 +161,25 @@ pub fn page(title: &str, about: &str) -> bool {
     with(|w| {
         w.title = title.trim().to_owned();
         w.about = about.trim().to_owned();
-        (w.steps, w.stages, w.bar) = (None, None, None);
+        (w.steps, w.bar) = (None, None);
         w.log.clear();
         w.show();
     })
     .is_some()
 }
 
-/// Shows how far a series of questions is.
-pub fn step(at: usize, of: usize) {
-    with(|w| w.steps = Some((at, of)));
-}
-
-/// A checklist for a longer job. `stage` moves it on.
-pub fn stages(names: &[&str]) {
+/// Shows a series of steps beside the page, and which one this is.
+pub fn steps(names: &[&str], at: usize) {
     with(|w| {
-        w.stages = Some((names.iter().map(|n| (*n).to_owned()).collect(), 0));
+        w.steps = Some((names.iter().map(|n| (*n).to_owned()).collect(), at));
         w.show();
     });
 }
 
-pub fn stage(at: usize) {
+/// Moves on in the steps.
+pub fn step(at: usize) {
     with(|w| {
-        if let Some((_, now)) = &mut w.stages {
+        if let Some((_, now)) = &mut w.steps {
             *now = at;
         }
         w.show();
@@ -285,7 +281,9 @@ fn cut(text: &str, width: usize) -> String {
     s
 }
 
-const PAD: usize = 5;
+/// Room between the edge of the sheet and what is on it.
+const PAD: usize = 3;
+const STEPS_WIDE: usize = 20;
 
 impl Window {
     /// Draws everything around the content and returns the room that is left for it.
@@ -299,72 +297,63 @@ impl Window {
         }
         let g = &mut self.grid;
         g.clear();
-        let w = g.cols.saturating_sub(4).min(126).max(g.cols.min(80));
-        let h = g.rows.saturating_sub(2).min(44).max(g.rows.min(24));
+        let w = g.cols.saturating_sub(6).min(140);
+        let h = g.rows.min(50);
         let (x, y) = ((g.cols - w) / 2, (g.rows - h) / 2);
-        g.fill(x, y, w, h, Color::Panel);
-        g.frame(x, y, w, h, Color::Line);
         let high = match h {
             38.. => 20,
             30.. => 16,
             _ => 12,
         };
         if self.logo.as_ref().is_none_or(|l| l.0 != high) {
-            let (wide, dots) = logo::draw(high, logo::WHOLE, Color::Panel);
+            let (wide, dots) = logo::draw(high, logo::WHOLE, Color::Back);
             self.logo = Some((high, wide, dots));
         }
-        let mut left = w - 2 * PAD;
+        let mut left = w;
         if let Some((_, wide, dots)) = &self.logo {
-            logo::put(g, x + w - wide - 3, y + 1, &(*wide, dots.clone()));
-            left = left.saturating_sub(wide + 1);
+            logo::put(g, x + w - wide, y + 1, &(*wide, dots.clone()));
+            left = left.saturating_sub(wide + 2);
         }
-        let top = high / 2;
-        let row = y + top.saturating_sub(5).max(1);
-        g.text(x + PAD, row, "R E V I V E", Color::Main);
-        g.text(x + PAD, row + 2, &cut(&self.title, left), Color::Light);
-        for (i, l) in wrap(&self.about, left).iter().take(2).enumerate() {
-            g.text(x + PAD, row + 3 + i, l, Color::Grey);
+        let from = y + high / 2 + 2;
+        let about = wrap(&self.about, left);
+        let lines = about.iter().filter(|l| !l.is_empty()).count().min(2);
+        let row = from - 2 - lines;
+        g.text(x, row, &cut(&self.title, left), Color::Text);
+        for (i, l) in about.iter().take(lines).enumerate() {
+            g.text(x, row + 1 + i, l, Color::Grey);
         }
-        let mut from = y + top + 2;
-        if let Some((at, of)) = self.steps {
-            let one = (w - 2 * PAD + 1) / of.max(1);
-            for i in 0..of {
-                let color = if i < at { Color::Main } else { Color::Dim };
-                g.text(x + PAD + i * one, from, &"─".repeat(one - 1), color);
-            }
-            from += 1;
-        }
-        let mut at = x + PAD;
+        let tall = (y + h).saturating_sub(from + 3);
+        g.fill(x, from, w, tall, Color::Panel);
+        let mut at = x;
         for (key, what) in keys {
-            at = g.text(at, y + h - 2, key, Color::Main) + 1;
-            at = g.text(at, y + h - 2, what, Color::Grey) + 4;
+            at = g.text(at, y + h - 2, key, Color::Light) + 1;
+            at = g.text(at, y + h - 2, what, Color::Grey) + 3;
         }
-        let area = Area {
+        let mut area = Area {
             x: x + PAD,
             y: from + 1,
             w: w - 2 * PAD,
-            h: (y + h).saturating_sub(from + 4),
+            h: tall - 2,
         };
-        self.checklist(area)
-    }
-
-    fn checklist(&mut self, mut a: Area) -> Area {
-        let Some((names, now)) = &self.stages else {
-            return a;
-        };
-        let gap = if a.h >= names.len() * 2 + 7 { 2 } else { 1 };
-        for (i, n) in names.iter().enumerate() {
-            let (sign, color, text) = match i.cmp(now) {
-                std::cmp::Ordering::Less => ("√", Color::Green, Color::Grey),
-                std::cmp::Ordering::Equal => ("►", Color::Main, Color::Text),
-                std::cmp::Ordering::Greater => ("•", Color::Dim, Color::Dim),
-            };
-            self.grid.text(a.x + 1, a.y + i * gap, sign, color);
-            self.grid.text(a.x + 4, a.y + i * gap, n, text);
+        if let Some((names, now)) = &self.steps {
+            g.fill(x, from, STEPS_WIDE, tall, Color::Well);
+            for (i, n) in names.iter().enumerate() {
+                let row = from + 1 + i * 2;
+                let (sign, color) = match i.cmp(now) {
+                    std::cmp::Ordering::Less => ("√", Color::Text),
+                    std::cmp::Ordering::Equal => ("", Color::Panel),
+                    std::cmp::Ordering::Greater => ("", Color::Grey),
+                };
+                if i == *now {
+                    g.fill(x, row, STEPS_WIDE, 1, Color::Main);
+                }
+                g.text(x + 1, row, sign, Color::Green);
+                g.text(x + 3, row, n, color);
+            }
+            area.x += STEPS_WIDE;
+            area.w -= STEPS_WIDE;
         }
-        let used = names.len() * gap + 1;
-        (a.y, a.h) = (a.y + used, a.h.saturating_sub(used));
-        a
+        area
     }
 
     /// The last lines that were said, at most `most` rows. Returns how many it used.
@@ -405,7 +394,7 @@ impl Window {
             let y = a.y + a.h - 2;
             self.grid.text(a.x, y - 1, &cut(text, a.w), Color::Grey);
             let full = (share * a.w as f64) as usize;
-            self.grid.fill(a.x, y + 1, a.w, 1, Color::Shade);
+            self.grid.fill(a.x, y + 1, a.w, 1, Color::Well);
             self.grid.fill(a.x, y + 1, full, 1, Color::Main);
         }
         self.send();
@@ -480,17 +469,16 @@ pub fn list(about: &str, items: &[(String, String)], start: usize) -> Result<Opt
             }
             if search {
                 w.grid.text(a.x, a.y, "Search", Color::Grey);
-                w.grid.fill(a.x + 8, a.y, a.w - 8, 1, Color::Shade);
+                w.grid.fill(a.x + 8, a.y, a.w - 8, 1, Color::Well);
                 let end = w.grid.text(a.x + 9, a.y, &typed, Color::Text);
                 w.grid.text(end, a.y, "█", Color::Main);
                 (a.y, a.h) = (a.y + 2, a.h.saturating_sub(2));
                 if found.is_empty() {
-                    w.grid.text(a.x + 3, a.y, "Nothing found", Color::Grey);
+                    w.grid.text(a.x, a.y, "Nothing found", Color::Grey);
                 }
             }
             let n = found.len().max(1);
-            // As airy as the room allows.
-            let step = (1..=3).rev().find(|s| n * s <= a.h).unwrap_or(1);
+            let step = if n * 2 <= a.h + 1 { 2 } else { 1 };
             page = (a.h / step).max(1);
             top = scroll(top, at, page).min(found.len().saturating_sub(page));
             let wide = items
@@ -501,22 +489,18 @@ pub fn list(about: &str, items: &[(String, String)], start: usize) -> Result<Opt
                 .min(a.w * 3 / 5);
             for (row, i) in found.iter().enumerate().skip(top).take(page) {
                 let (name, note) = &items[*i];
-                let y = a.y + (row - top) * step + usize::from(step == 3);
+                let y = a.y + (row - top) * step;
                 let here = row == at;
-                if here {
-                    let (from, tall) = if step == 3 { (y - 1, 3) } else { (y, 1) };
-                    w.grid.fill(a.x, from, a.w, tall, Color::Shade);
-                    w.grid.fill(a.x, from, 1, tall, Color::Main);
-                }
                 let (c1, c2) = if here {
-                    (Color::Light, Color::Text)
+                    w.grid.fill(a.x - 1, y, a.w + 2, 1, Color::Main);
+                    (Color::Panel, Color::Panel)
                 } else {
                     (Color::Text, Color::Grey)
                 };
-                w.grid.text(a.x + 3, y, &cut(name, wide), c1);
-                let x = a.x + 3 + wide + 4;
+                w.grid.text(a.x, y, &cut(name, wide), c1);
+                let x = a.x + wide + 4;
                 w.grid
-                    .text(x, y, &cut(note, (a.x + a.w).saturating_sub(x + 1)), c2);
+                    .text(x, y, &cut(note, (a.x + a.w).saturating_sub(x)), c2);
             }
             if found.len() > page {
                 let more = format!("{} of {}", at + 1, found.len());
@@ -612,9 +596,9 @@ pub fn buttons(
                 }
                 let wide = label.chars().count() + 6;
                 let (back, fore) = match (i == at, b.risky) {
-                    (true, _) => (Color::Main, Color::Back),
-                    (false, true) => (Color::Shade, Color::Yellow),
-                    (false, false) => (Color::Shade, Color::Text),
+                    (true, _) => (Color::Main, Color::Panel),
+                    (false, true) => (Color::Well, Color::Yellow),
+                    (false, false) => (Color::Well, Color::Text),
                 };
                 w.grid.fill(x, y + 1, wide, 3, back);
                 w.grid.text(x + 3, y + 2, &label, fore);
@@ -687,7 +671,6 @@ pub fn form(
                 let here = i == at;
                 let color = if here { Color::Light } else { Color::Text };
                 w.grid.text(a.x, y, &f.label, color);
-                let line = if here { Color::Main } else { Color::Dim };
                 let shown = if f.secret {
                     "•".repeat(f.value.chars().count())
                 } else {
@@ -695,8 +678,7 @@ pub fn form(
                 };
                 let skip = shown.chars().count().saturating_sub(room - 3);
                 let shown: String = shown.chars().skip(skip).collect();
-                w.grid.fill(x, y, room, 1, Color::Shade);
-                w.grid.text(x, y, "▌", line);
+                w.grid.fill(x, y, room, 1, Color::Well);
                 let end = w.grid.text(x + 1, y, &shown, Color::Text);
                 if here {
                     w.grid.text(end, y, "█", Color::Main);
@@ -767,7 +749,6 @@ pub fn ask(question: &str, default: &str, secret: bool) -> Result<String> {
 /// A group in the package chooser.
 pub struct Group {
     pub name: String,
-    pub about: String,
     pub open: bool,
     pub items: Vec<Pick>,
 }
@@ -827,17 +808,22 @@ pub fn chooser(groups: &mut [Group]) -> Result<bool> {
                 let y = a.y + (row - top) * step;
                 let here = row == at;
                 if here {
-                    w.grid.fill(a.x, y, a.w, 1, Color::Shade);
-                    w.grid.fill(a.x, y, 1, 1, Color::Main);
+                    w.grid.fill(a.x - 1, y, a.w + 2, 1, Color::Main);
                 }
                 let group = &groups[*g];
                 let (x, name, note, (tick, color)) = match i {
                     None => {
                         let sign = if group.open { "▼" } else { "►" };
-                        w.grid.text(a.x + 2, y, sign, Color::Main);
-                        let on = group.items.iter().filter(|i| i.on).count();
-                        let note = format!("{on} of {}   {}", group.items.len(), group.about);
-                        (a.x + 4, &group.name, note, group.state())
+                        let c = if here { Color::Panel } else { Color::Main };
+                        w.grid.text(a.x, y, sign, c);
+                        let names: Vec<&str> =
+                            group.items.iter().map(|i| i.name.as_str()).collect();
+                        let note = if group.open {
+                            String::new()
+                        } else {
+                            names.join(", ")
+                        };
+                        (a.x + 2, &group.name, note, group.state())
                     }
                     Some(i) => {
                         let p = &group.items[*i];
@@ -846,20 +832,17 @@ pub fn chooser(groups: &mut [Group]) -> Result<bool> {
                         } else {
                             ("[ ]", Color::Grey)
                         };
-                        (a.x + 8, &p.name, p.about.clone(), tick)
+                        (a.x + 6, &p.name, p.about.clone(), tick)
                     }
                 };
-                w.grid.text(x, y, tick, color);
-                let c = match (here, i) {
-                    (true, _) => Color::Light,
-                    (false, None) => Color::Text,
-                    (false, Some(_)) => Color::Grey,
-                };
+                let c = if here { Color::Panel } else { color };
+                w.grid.text(x, y, tick, c);
+                let c = if here { Color::Panel } else { Color::Text };
                 w.grid.text(x + 4, y, name, c);
-                let x = a.x + 32;
-                let c = if here { Color::Text } else { Color::Grey };
+                let x = a.x + 26;
+                let c = if here { Color::Panel } else { Color::Grey };
                 w.grid
-                    .text(x, y, &cut(&note, (a.x + a.w).saturating_sub(x + 1)), c);
+                    .text(x, y, &cut(&note, (a.x + a.w).saturating_sub(x)), c);
             }
             if rows.len() > page {
                 let more = format!("{} of {}", at + 1, rows.len());
@@ -916,7 +899,6 @@ mod tests {
         };
         let mut g = Group {
             name: String::new(),
-            about: String::new(),
             open: false,
             items: vec![pick(true), pick(false)],
         };

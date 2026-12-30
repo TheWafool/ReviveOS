@@ -258,6 +258,10 @@ impl Store {
         self.root.join("nix/revive/registry.jsonl")
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn on_disk(&self, name: &str) -> PathBuf {
         self.root.join("nix/store").join(base_name(name))
     }

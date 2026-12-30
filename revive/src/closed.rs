@@ -3,9 +3,11 @@
 
 use crate::catalog::{Catalog, Package, hex};
 use crate::store::{Entry, Store, base_name, base32};
+use crate::sys::Mounted;
 use crate::{store, sys};
-use anyhow::{Context, Result, ensure};
-use std::path::Path;
+use anyhow::{Context, Result, bail, ensure};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 fn unhex(s: &str) -> Option<Vec<u8>> {
@@ -77,6 +79,54 @@ fn from_nix(text: &str) -> Result<Vec<Entry>> {
     Ok(out)
 }
 
+/// Runs programs of a system that may be mounted somewhere else.
+struct Inside {
+    root: PathBuf,
+    _mounts: Vec<Mounted>,
+}
+
+const HOME: &str = "/nix/var/nix/home";
+
+impl Inside {
+    fn new(root: &Path) -> Result<Self> {
+        let mut mounts = Vec::new();
+        if root != Path::new("/") {
+            mounts.push(Mounted::new("/dev", root.join("dev"), "", sys::BIND, "")?);
+            mounts.push(Mounted::new("proc", root.join("proc"), "proc", 0, "")?);
+            mounts.push(Mounted::new("tmpfs", root.join("run"), "tmpfs", 0, "")?);
+            fs::create_dir_all(root.join("etc"))?;
+            fs::create_dir_all(root.join("tmp"))?;
+            fs::copy("/etc/resolv.conf", root.join("etc/resolv.conf"))?;
+        }
+        Ok(Self {
+            root: root.to_owned(),
+            _mounts: mounts,
+        })
+    }
+
+    fn command(&self, program: &str, args: &[&str]) -> Command {
+        let mut c = if self.root == Path::new("/") {
+            Command::new(program)
+        } else {
+            let mut c = Command::new("chroot");
+            c.arg(&self.root).arg(program);
+            c
+        };
+        c.args(args).env("HOME", HOME);
+        c
+    }
+
+    fn text(&self, program: &str, args: &[&str], input: &str) -> Result<String> {
+        if self.root == Path::new("/") {
+            return sys::feed(program, args, input);
+        }
+        let root = self.root.to_string_lossy();
+        let mut all = vec![&*root, program];
+        all.extend(args);
+        sys::feed("chroot", &all, input)
+    }
+}
+
 /// Builds closed-source packages and returns where they ended up.
 pub fn assemble(store: &mut Store, catalog: &Catalog, p: &Package) -> Result<Vec<String>> {
     let nix = catalog.find(&["nix".into()])?.remove(0);
@@ -84,24 +134,29 @@ pub fn assemble(store: &mut Store, catalog: &Catalog, p: &Package) -> Result<Vec
     let bin = nix
         .paths
         .iter()
-        .map(|p| Path::new(p).join("bin"))
-        .find(|b| b.join("nix").exists())
-        .context("the builder is incomplete")?;
+        .find(|p| store.on_disk(p).join("bin/nix").exists())
+        .context("the tool that assembles packages is incomplete")?;
     crate::say!(
         "Assembling {} on this PC. This can take a few minutes.",
         p.name
     );
+    let root = store.root().to_owned();
+    let work = root.join("nix/var/nix");
+    let inside = Inside::new(&root)?;
     // Its database is rebuilt from ours every time, so ours stays the only truth.
-    store::remove(Path::new("/nix/var/nix"))?;
-    let tool = |n: &str| bin.join(n).to_string_lossy().into_owned();
-    sys::feed(&tool("nix-store"), &["--load-db"], &to_nix(store)?)?;
+    store::remove(&work)?;
+    fs::create_dir_all(work.join("home"))?;
+    let tool = |n: &str| format!("{bin}/bin/{n}");
+    inside.text(&tool("nix-store"), &["--load-db"], &to_nix(store)?)?;
     let expr = format!(
         "let p = import (fetchTarball \"{}\") {{ config.allowUnfree = true; }}; in map (o: p.{name}.${{o}}) (p.{name}.meta.outputsToInstall or [ \"out\" ])",
         catalog.header.nixpkgs,
         name = p.name
     );
-    let out = Command::new(tool("nix"))
-        .args(["build", "--impure", "--no-link", "--print-out-paths", "--expr", &expr])
+    let cacert = &catalog.header.base.cacert;
+    let out = inside
+        .command(&tool("nix"), &["build", "--impure", "--no-link", "--print-out-paths", "--expr", &expr])
+        .env("NIX_SSL_CERT_FILE", format!("{cacert}/etc/ssl/certs/ca-bundle.crt"))
         .env(
             "NIX_CONFIG",
             "experimental-features = nix-command\nbuild-users-group =\nsandbox = true\nmax-jobs = 2\nwarn-dirty = false",
@@ -109,12 +164,19 @@ pub fn assemble(store: &mut Store, catalog: &Catalog, p: &Package) -> Result<Vec
         .env("NIXPKGS_ALLOW_UNFREE", "1")
         .stdin(Stdio::null())
         .stderr(if crate::window::is_open() {
-            Stdio::null()
+            Stdio::piped()
         } else {
             Stdio::inherit()
         })
         .output()?;
-    ensure!(out.status.success(), "{} could not be assembled", p.name);
+    if !out.status.success() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        let why = why.lines().rev().find(|l| l.contains("error"));
+        bail!(
+            "it could not be assembled: {}",
+            why.unwrap_or("no reason was given").trim()
+        );
+    }
     let paths: Vec<String> = String::from_utf8(out.stdout)?
         .lines()
         .map(str::to_owned)
@@ -122,11 +184,11 @@ pub fn assemble(store: &mut Store, catalog: &Catalog, p: &Package) -> Result<Vec
     ensure!(!paths.is_empty(), "{} produced nothing", p.name);
     let mut args = vec!["-qR"];
     args.extend(paths.iter().map(String::as_str));
-    let all = sys::run(&tool("nix-store"), &args)?;
+    let all = inside.text(&tool("nix-store"), &args, "")?;
     let mut args = vec!["--dump-db"];
     args.extend(all.lines());
-    store.adopt(from_nix(&sys::run(&tool("nix-store"), &args)?)?)?;
-    store::remove(Path::new("/nix/var/nix"))?;
+    store.adopt(from_nix(&inside.text(&tool("nix-store"), &args, "")?)?)?;
+    store::remove(&work)?;
     Ok(paths)
 }
 

@@ -166,7 +166,7 @@ fn files() -> Vec<(&'static str, Kind)> {
         (
             "revive/revive.conf",
             text(
-                "# ReviveOS settings.\n\n# Where `pkg update` looks for new catalogs. Empty: updates are off.\nserver =\n\n# Repair helper (`revive ai`): two free services work without an account.\n# To use your own OpenAI-compatible service, set its address, model and key.\nai_url =\nai_model =\nai_key =\n",
+                "# ReviveOS settings.\n\n# Where `pkg update` looks for new catalogs. Empty: updates are off.\nserver =\n",
             ),
         ),
         (

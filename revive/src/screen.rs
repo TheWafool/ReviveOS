@@ -12,7 +12,7 @@ use std::path::Path;
 pub enum Color {
     Back,
     Panel,
-    Shade,
+    Well,
     Line,
     Main,
     Light,
@@ -27,15 +27,15 @@ pub enum Color {
 use Color::*;
 
 pub const COLORS: [(Color, [u8; 3]); 12] = [
-    (Back, [8, 12, 16]),
-    (Panel, [12, 20, 26]),
-    (Shade, [14, 52, 62]),
-    (Line, [24, 120, 136]),
+    (Back, [9, 58, 66]),
+    (Panel, [6, 24, 29]),
+    (Well, [15, 66, 75]),
+    (Line, [36, 132, 154]),
     (Main, [28, 176, 196]),
     (Light, [120, 236, 246]),
-    (Text, [232, 240, 242]),
-    (Grey, [136, 152, 158]),
-    (Dim, [70, 86, 92]),
+    (Text, [240, 246, 248]),
+    (Grey, [160, 188, 192]),
+    (Dim, [112, 142, 148]),
     (Yellow, [240, 200, 80]),
     (Red, [236, 96, 96]),
     (Green, [110, 214, 130]),
@@ -168,16 +168,6 @@ impl Grid {
         }
     }
 
-    pub fn frame(&mut self, x: usize, y: usize, w: usize, h: usize, fore: Color) {
-        let line = "─".repeat(w.saturating_sub(2));
-        self.text(x, y, &format!("╭{line}╮"), fore);
-        for row in y + 1..y + h - 1 {
-            self.text(x, row, "│", fore);
-            self.text(x + w - 1, row, "│", fore);
-        }
-        self.text(x, y + h - 1, &format!("╰{line}╯"), fore);
-    }
-
     /// The bytes that bring the terminal up to date.
     pub fn changes(&mut self) -> Vec<u8> {
         let mut s = String::new();
@@ -249,7 +239,7 @@ pub fn colors() -> Vec<u8> {
 
 /// The usual 16 colors, but all of them readable on the dark background.
 const USUAL: [[u8; 3]; 16] = [
-    [8, 12, 16],
+    [6, 24, 29],
     [222, 84, 84],
     [96, 196, 118],
     [222, 180, 70],
@@ -274,45 +264,22 @@ pub fn normal() -> Vec<u8> {
     s.into_bytes()
 }
 
-const FONTS: [(usize, usize, &[u8]); 3] = [
-    (8, 16, include_bytes!("font/16.bin")),
-    (12, 24, include_bytes!("font/24.bin")),
-    (16, 32, include_bytes!("font/32.bin")),
+/// Height and data. Every glyph is half as wide as it is high.
+const FONTS: [(usize, &[u8]); 5] = [
+    (16, include_bytes!("font/16.bin")),
+    (24, include_bytes!("font/24.bin")),
+    (32, include_bytes!("font/32.bin")),
+    (48, include_bytes!("font/48.bin")),
+    (64, include_bytes!("font/64.bin")),
 ];
 
-/// The largest font, and how often to double it, that leaves enough room.
-fn best_font(wide: usize, high: usize) -> (usize, usize) {
-    let mut best = (0, 1);
-    let mut tallest = 0;
-    for double in 1..=2 {
-        for (i, (w, h, _)) in FONTS.iter().enumerate() {
-            let (w, h) = (w * double, h * double);
-            if wide / w >= 100 && high / h >= 30 && h > tallest {
-                (best, tallest) = ((i, double), h);
-            }
-        }
-    }
-    best
-}
-
-/// Makes every dot of a glyph twice as wide and twice as high.
-fn doubled(glyph: &[u8], stride: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(glyph.len() * 4);
-    for row in glyph.chunks(stride) {
-        let mut wide = Vec::with_capacity(stride * 2);
-        for b in row {
-            let mut v = 0u16;
-            for bit in 0..8 {
-                if b >> bit & 1 == 1 {
-                    v |= 3 << (bit * 2);
-                }
-            }
-            wide.extend(v.to_be_bytes());
-        }
-        out.extend(&wide);
-        out.extend(&wide);
-    }
-    out
+/// The largest font that leaves enough room.
+fn best_font(wide: usize, high: usize) -> (usize, &'static [u8]) {
+    FONTS
+        .into_iter()
+        .rev()
+        .find(|(h, _)| wide / (h / 2) >= 100 && high / h >= 30)
+        .unwrap_or(FONTS[0])
 }
 
 /// Loads a font that is easy to read on this screen. Does nothing where that is impossible.
@@ -325,22 +292,15 @@ pub fn readable_font(fd: RawFd) {
     else {
         return;
     };
-    let (i, double) = best_font(w, h);
-    let (fw, fh, data) = FONTS[i];
+    let (height, data) = best_font(w, h);
+    let width = height / 2;
     let (chars, glyphs) = data.split_at(512);
-    let stride = fw.div_ceil(8);
-    let (width, height) = (fw * double, fh * double);
+    let stride = width.div_ceil(8);
     // The kernel keeps 32 rows per glyph up to that height, and exactly the height above it.
-    let slot = width.div_ceil(8) * height.max(32);
-    let mut buffer = Vec::with_capacity(slot * 256);
-    for g in glyphs.chunks(stride * fh) {
-        let mut g = if double == 2 {
-            doubled(g, stride)
-        } else {
-            g.to_vec()
-        };
-        g.resize(slot, 0);
+    let mut buffer = Vec::with_capacity(stride * height.max(32) * 256);
+    for g in glyphs.chunks(stride * height) {
         buffer.extend(g);
+        buffer.resize(buffer.len() + stride * (height.max(32) - height), 0);
     }
     set_font(fd, width, height, &mut buffer, chars);
 }
@@ -439,27 +399,26 @@ mod tests {
             (2560, 1440),
             (3840, 2160),
         ] {
-            let (i, d) = best_font(w, h);
-            let (cols, rows) = (w / (FONTS[i].0 * d), h / (FONTS[i].1 * d));
+            let height = best_font(w, h).0;
+            let (cols, rows) = (w / (height / 2), h / height);
             assert!(
                 (100..=240).contains(&cols) && rows >= 30,
                 "{w}x{h}: {cols}x{rows}"
             );
         }
-        assert_eq!(best_font(1920, 1080), (2, 1));
-        assert_eq!(best_font(3840, 2160), (2, 2));
+        assert_eq!(best_font(1920, 1080).0, 32);
+        assert_eq!(best_font(3840, 2160).0, 64);
     }
 
     #[test]
     fn fonts_are_complete() {
-        for (w, h, data) in FONTS {
-            assert_eq!(data.len(), 512 + 256 * w.div_ceil(8) * h);
-            for c in "AZaz09─│╭╮╰╯▀█√".chars() {
+        for (h, data) in FONTS {
+            assert_eq!(data.len(), 512 + 256 * (h / 2).div_ceil(8) * h);
+            for c in "AZaz09─│┌┐└┘▀█√→▼".chars() {
                 let want = (c as u16).to_le_bytes();
                 assert!(data[..512].chunks(2).any(|p| p == want), "{c}");
             }
         }
-        assert_eq!(doubled(&[0b1010_0000], 1), [0xcc, 0, 0xcc, 0]);
     }
 
     #[test]

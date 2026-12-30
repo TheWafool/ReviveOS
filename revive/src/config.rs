@@ -22,8 +22,8 @@ fn find(text: &str, key: &str) -> Option<String> {
 mod tests {
     #[test]
     fn reads_values() {
-        let t = "# server = no\nserver = http://x/?a=b\nai_key =\n";
+        let t = "# server = no\nserver = http://x/?a=b\nother =\n";
         assert_eq!(super::find(t, "server").as_deref(), Some("http://x/?a=b"));
-        assert_eq!(super::find(t, "ai_key"), None);
+        assert_eq!(super::find(t, "other"), None);
     }
 }

@@ -2,7 +2,7 @@
 //! packages, installing and repairing. Its name decides which part runs.
 
 use revive::{
-    activate, ai, auto, boot, init, modules, net, pkg, repair, screen, setup, splash, sys, ui,
+    activate, auto, boot, init, modules, net, pkg, repair, screen, setup, splash, sys, ui,
 };
 use std::path::Path;
 
@@ -13,7 +13,6 @@ const HELP: &str = "revive: repair and look after this system
   revive fix-boot    rebuild everything needed to start
   revive undo        go back to an earlier version
   revive check       find and fix damaged packages and settings
-  revive ai          ask the small AI helper
   revive wifi        connect to Wi-Fi
   revive setup       install ReviveOS (rescue system)
   revive rescue      restart into the rescue system
@@ -40,7 +39,6 @@ fn main() {
             Some(("fix-boot", _)) => repair::fix_boot(),
             Some(("undo", _)) => repair::undo(),
             Some(("check", _)) => repair::check(),
-            Some(("ai", _)) => ai::main(),
             Some(("wifi", _)) => net::wifi(),
             Some(("setup", r)) => setup::main(r),
             Some(("rescue", _)) => repair::restart_rescue(),
@@ -73,8 +71,8 @@ fn main() {
                 splash::stop(false);
                 // The login screen starts with a fresh text screen and its tiny font.
                 if screen::is_console(0) {
-                    screen::readable_font(0);
                     let _ = screen::send(&screen::normal());
+                    screen::readable_font(0);
                 }
                 Ok(())
             }

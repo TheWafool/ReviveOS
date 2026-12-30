@@ -144,7 +144,7 @@ pub fn draw(high: usize, look: Look, back: Color) -> (usize, Vec<Color>) {
     };
     let choices = [
         back,
-        Color::Shade,
+        Color::Well,
         Color::Line,
         Color::Main,
         Color::Light,

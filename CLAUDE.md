@@ -12,7 +12,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Boot:** systemd-boot, one self-contained file per system version, no shared config, never overwrite, automatic fallback, and a "Revive" rescue system on the drive. The ISO is that rescue system plus the installer.
 - **Hardware:** 64-bit PC first, then generic ARM64, then device profiles for phones and boards.
 - **Desktop:** our own, between MATE and KDE and very customizable; any other desktop can be installed. Start on labwc; measure Quickshell's RAM use before choosing it.
-- **Look:** similar to KDE (Breeze-like, modern), our own artwork. Default layout: one bottom taskbar.
+- **Look:** `design-system/MASTER.md`: solid dark teal, one font family (Atkinson Hyperlegible). KDE-like layout, our own artwork. Default layout: one bottom taskbar.
 - **Kernel versions:** current stable (7.3.x on 2026-12-29) for the system, current long-term (6.18.x) for rescue. Move to a new series only after a few point releases.
 - **Own apps** (Rust, one shared look and settings system): Control Center, Monitor (choke controls), Store, Revive (repair), and later Agent, a light coding harness.
 - **Music and radio:** one offline-first app with a taskbar mini player and reserved RAM. `mus-cli` is an optional downloads add-on.
@@ -29,9 +29,8 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Repair** (`auto.rs`): a failed start, or 3 unfinished ones, opens Revive by itself. Step 1 finds and fixes the cause, step 2 sets the user's system settings aside (`/etc/revive/set-aside`, never deleted), step 3 goes back a version. Each step restarts to test; state is in `/nix/revive/repair.json`.
 - Vital `/etc` files are copied to `/nix/revive/good-etc` after every good start and put back if damaged.
 - `/etc` belongs to the user: edited files are kept, a new default goes next to them as `.new`. Our units live in `/run/systemd/system`.
-- **AI helper** (`revive ai`): last resort. Uses Kilo's free models without an account, which its docs allow; their makers may keep the data, so it asks first. OVHcloud's free service was dropped: 1000 characters per request and cut-off answers.
-
-- **Look:** `screen.rs` (character grid, colors, console font), `window.rs` (the one window: lists, forms, buttons, package chooser), `logo.rs`, `splash.rs` (startup animation, its own process). `ui.rs` falls back to plain lines without a real terminal, or with `REVIVE_PLAIN=1`. The console can only use the first 8 colors as backgrounds.
+- **No AI help in Revive** (removed at the user's wish, 2026-12-30: practically useless). Repair has to manage on its own.
+- **Text screen:** `screen.rs` (character grid, colors, console font), `window.rs` (the one window: lists, forms, buttons, package chooser), `logo.rs`, `splash.rs` (startup animation, its own process). `ui.rs` falls back to plain lines without a real terminal, or with `REVIVE_PLAIN=1`. The console can only use the first 8 colors as backgrounds.
 - **Installer data:** `extras.txt` (package groups) and `keyboards.txt`. Fish becomes the login shell when it is ticked; if a login shell's package goes away, that user gets Bash.
 
 ## Build and test

@@ -79,8 +79,9 @@ fn play(text: &str) -> std::io::Result<()> {
         // The size changes when the graphics driver takes over the screen.
         let size = screen::size(fd).unwrap_or((80, 25));
         if grid.as_ref().is_none_or(|g| (g.cols, g.rows) != size) {
-            screen::readable_font(fd);
+            // The colors first: the edges beside the text are only painted with the font.
             tty.write_all(&screen::colors())?;
+            screen::readable_font(fd);
             tty.write_all(b"\x1b[?25l")?;
             let (cols, rows) = screen::size(fd).unwrap_or(size);
             grid = Some(Grid::new(cols, rows, Kind::Console));
