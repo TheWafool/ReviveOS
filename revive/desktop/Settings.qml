@@ -84,7 +84,7 @@ Singleton {
         data.look = look;
     }
     function make(part: var): var {
-        const [type, set] = Array.isArray(part) ? part : [part, {}];
+        const [type, set] = typeof part === "string" ? [part, {}] : part;
         return {
             id: type + Math.random().toString(36).slice(2, 8),
             type: type,

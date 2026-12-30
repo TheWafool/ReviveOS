@@ -9,9 +9,11 @@ Row {
     required property var bar
     property var opts: ({})
     readonly property var groups: {
+        // Asked for by list, not by name: only the list tells when the apps are loaded.
+        const apps = [...DesktopEntries.applications.values];
         const out = Settings.pinned.map(id => ({
                     key: id,
-                    entry: DesktopEntries.byId(id),
+                    entry: apps.find(a => a.id === id),
                     windows: []
                 })).filter(g => g.entry);
         for (const w of ToplevelManager.toplevels.values) {

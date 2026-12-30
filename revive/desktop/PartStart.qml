@@ -12,7 +12,7 @@ Part {
     Label {
         id: words
         visible: text !== ""
-        x: me.ball
+        x: me.ball + 3
         height: parent.height
         text: me.opts.text ?? ""
         font.weight: Font.DemiBold

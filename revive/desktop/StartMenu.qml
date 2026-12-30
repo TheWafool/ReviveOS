@@ -77,7 +77,6 @@ Popup {
 
     Menu {
         id: choices
-        parentWindow: menu
     }
 
     // Left: a dark sheet inside the glass.
@@ -323,7 +322,7 @@ Popup {
         Place {
             width: 190
             text: "Repair"
-            onPressed: menu.run("revive", "desk", "open", "foot", "foot", "sudo", "revive")
+            onPressed: menu.run("revive", "desk", "open", "foot", "foot", "-T", "Repair", "sudo", "-p", "Your password: ", "revive")
         }
     }
     Row {

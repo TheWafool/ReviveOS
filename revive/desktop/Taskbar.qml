@@ -17,7 +17,6 @@ PanelWindow {
     signal configure(string id)
 
     screen: modelData
-    visible: panel !== "edit"
     anchors {
         top: bar.top_
         bottom: !bar.top_
@@ -38,7 +37,9 @@ PanelWindow {
         height: bar.away ? 3 : bar.height - bar.room
     }
 
+    // The editor shows its own bar. Only the content hides: without its window the menu would be lost.
     Item {
+        visible: bar.panel !== "edit"
         anchors.fill: parent
         HoverHandler {
             id: hover

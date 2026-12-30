@@ -110,11 +110,11 @@ pub fn add_units(run: &Path) -> Result<()> {
 pub fn session() -> Result<()> {
     let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
     let done = Command::new("labwc")
-        .env("XDG_DATA_DIRS", format!("{data}:{HERE}/data"))
+        // Ours first: it holds icons for the built-in apps.
+        .env("XDG_DATA_DIRS", format!("{HERE}/data:{data}"))
         .args(["-m", "-C", &format!("{HERE}/labwc")])
         .env("XDG_CURRENT_DESKTOP", "Revive:wlroots")
         .env("XDG_SESSION_TYPE", "wayland")
-        .env("QS_ICON_THEME", "breeze-dark")
         .env("QT_QPA_PLATFORM", "wayland;xcb")
         .env("NIXOS_OZONE_WL", "1")
         .status()
@@ -177,7 +177,10 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         _ => bail!("nothing to do"),
     };
-    let e = Command::new(words[0]).args(&words[1..]).exec();
+    let e = Command::new(words[0])
+        .args(&words[1..])
+        .env("QS_ICON_THEME", "breeze-dark")
+        .exec();
     Err(e).with_context(|| format!("starting {}", words[0]))
 }
 

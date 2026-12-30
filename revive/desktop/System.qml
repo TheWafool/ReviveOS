@@ -40,7 +40,10 @@ Singleton {
 
     // Some programs have names that say nothing.
     function title(app: var): string {
-        return app.id === "foot" ? "Terminal" : app.name;
+        return ({
+                foot: "Terminal",
+                btop: "Monitor"
+            })[app.id] ?? app.name;
     }
     function open(app: var): void {
         Settings.count(app.id);

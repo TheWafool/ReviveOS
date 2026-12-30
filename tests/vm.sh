@@ -17,13 +17,14 @@ start)
     usb) media=(-drive "file=$iso,format=raw,readonly=on,if=none,id=u" -device qemu-xhci -device usb-storage,drive=u,bootindex=1) ;;
   esac
   systemd-run --user --quiet --collect --unit "revive-vm-$name" -p MemoryMax=5G -p CPUWeight=40 -p IOWeight=40 \
-    qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m "${MEM:-2048}" -machine q35 -display none -vga std \
+    qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m "${MEM:-2048}" -machine q35,vmport=off -display none -vga std \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
     -drive "if=pflash,format=raw,file=$d/vars.fd" \
     -drive "file=$d/disk.qcow2,if=none,id=hd,discard=unmap,cache=writeback" -device "${DISK:-nvme},drive=hd,serial=test,bootindex=2" \
     ${DRIVE2:+-drive "file=$DRIVE2,if=none,id=d2,format=raw" -device qemu-xhci,id=x2 -device usb-storage,bus=x2.0,drive=d2} "${media[@]}" -netdev user,id=n0 -device "${NET:-e1000e},netdev=n0,id=nic0" -rtc "base=${CLOCK:-utc}" -device virtio-rng-pci \
     -smbios "type=11,value=io.systemd.stub.kernel-cmdline-extra=console=tty0 console=ttyS0 ${EXTRA:-}" \
     -chardev "socket,id=s,path=$d/serial,server=on,wait=off,logfile=$d/log" -serial chardev:s \
+    -device qemu-xhci,id=xm -device usb-tablet,bus=xm.0 -qmp "unix:$d/qmp,server=on,wait=off" \
     -monitor "unix:$d/mon,server=on,wait=off"
   for _ in $(seq 50); do [ -S "$d/serial" ] && exit 0; sleep 0.1; done
   journalctl --user -u "revive-vm-$name" -n 5 --no-pager -o cat; exit 1 ;;

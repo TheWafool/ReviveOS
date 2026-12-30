@@ -5,7 +5,6 @@ import Quickshell
 PopupWindow {
     id: me
 
-    required property var parentWindow
     property var entries: []
 
     function show(item: Item, list: var): void {
@@ -14,7 +13,6 @@ PopupWindow {
         visible = true;
     }
 
-    anchor.window: anchor.item ? null : parentWindow
     readonly property bool below: Settings.look.place === "top"
     anchor.edges: (below ? Edges.Bottom : Edges.Top) | Edges.Left
     anchor.gravity: (below ? Edges.Bottom : Edges.Top) | Edges.Right
@@ -27,9 +25,17 @@ PopupWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: 10
+        radius: 6
         color: Theme.panel
-        border.color: Theme.edge
+        border.color: "#021217"
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: 5
+            color: "transparent"
+            border.color: Theme.edge
+        }
 
         Column {
             id: list
@@ -43,7 +49,7 @@ PopupWindow {
                     required property var modelData
                     width: list.width
                     height: 36
-                    radius: 6
+                    radius: 4
                     color: mouse.containsMouse ? Theme.hover : "transparent"
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData[0]

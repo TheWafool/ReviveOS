@@ -45,7 +45,7 @@ Item {
     }
     function barMenu(item: Item, more: var): void {
         const slot = me.slotAt(item.mapToItem(me, item.width / 2, 0).x);
-        const own = slot >= 0 && Parts.all[items[slot].type].options.length > 0 ? [["Set up " + Parts.all[items[slot].type].name.toLowerCase(), () => me.configure(items[slot].id)]] : [];
+        const kind = Parts.all[items[slot]?.type], own = kind?.options.length > 0 ? [["Set up " + kind.name.toLowerCase(), () => me.configure(items[slot].id)]] : [];
         show(item, [...(more ?? []), ...own, ["Edit taskbar", () => me.configure("")]]);
     }
     function slotAt(x: real): int {
@@ -54,7 +54,6 @@ Item {
 
     Menu {
         id: menu
-        parentWindow: me.window
     }
     Glass {
         id: plate
@@ -68,7 +67,16 @@ Item {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
-        onClicked: me.show(me, [["Edit taskbar", () => me.configure("")]])
+        onClicked: e => {
+            spot.x = e.x;
+            me.barMenu(spot, []);
+        }
+    }
+    // Where the mouse was, for the menu.
+    Item {
+        id: spot
+        width: 1
+        height: parent.height
     }
     Repeater {
         id: slots
@@ -108,15 +116,26 @@ Item {
             Loader {
                 id: loader
                 anchors.centerIn: parent
-                readonly property var set: slot.modelData.set
-                // The settings of a widget change while it is there.
-                onSetChanged: if (item)
-                    item.opts = Parts.values(slot.modelData.type, set)
-                Component.onCompleted: if (Parts.all[slot.modelData.type])
-                    setSource(Parts.file(slot.modelData.type), {
-                        bar: me,
-                        opts: Parts.values(slot.modelData.type, set)
-                    })
+                // A place can get another widget, when the saved bar replaces the usual one.
+                property string type
+                readonly property var it: slot.modelData
+                onItChanged: fill()
+                Component.onCompleted: fill()
+                function fill(): void {
+                    const opts = Parts.values(it.type, it.set);
+                    if (item && type === it.type) {
+                        item.opts = opts;
+                        return;
+                    }
+                    type = it.type;
+                    if (Parts.all[type])
+                        setSource(Parts.file(type), {
+                            bar: me,
+                            opts: opts
+                        });
+                    else
+                        source = "";
+                }
             }
             Rectangle {
                 visible: me.editing && slot.modelData.type !== "gap"
@@ -124,7 +143,7 @@ Item {
                 anchors.topMargin: 3
                 anchors.bottomMargin: 3
                 radius: Theme.control
-                color: slot.modelData.type === "spacer" ? Qt.alpha(Theme.raised, 0.6) : "transparent"
+                color: slot.modelData.type === "spacer" ? Theme.raised : "transparent"
                 border.width: slot.on ? 2 : slot.modelData.type === "spacer" ? 1 : 0
                 border.color: slot.on ? Theme.light : Theme.edge
             }
