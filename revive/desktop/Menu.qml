@@ -15,9 +15,11 @@ PopupWindow {
     }
 
     anchor.window: anchor.item ? null : parentWindow
-    anchor.edges: Edges.Top | Edges.Left
-    anchor.gravity: Edges.Top | Edges.Right
-    anchor.margins.top: -8
+    readonly property bool below: Settings.look.place === "top"
+    anchor.edges: (below ? Edges.Bottom : Edges.Top) | Edges.Left
+    anchor.gravity: (below ? Edges.Bottom : Edges.Top) | Edges.Right
+    anchor.margins.top: below ? 0 : -8
+    anchor.margins.bottom: below ? -8 : 0
     implicitWidth: 220
     implicitHeight: list.height + 12
     color: "transparent"

@@ -5,6 +5,7 @@ import Quickshell.Services.SystemTray
 Row {
     id: me
     required property var bar
+    property var opts: ({})
 
     width: bar.editing ? Math.max(48, implicitWidth) : implicitWidth
     Repeater {
@@ -30,6 +31,15 @@ Row {
                 source: one.modelData.icon
                 sourceSize: Qt.size(20, 20)
             }
+        }
+    }
+    Part {
+        visible: me.bar.editing && SystemTray.items.values.length === 0
+        bar: me.bar
+        width: 40
+        Symbol {
+            anchors.centerIn: parent
+            name: "arrow-up"
         }
     }
 }

@@ -1,128 +1,60 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
+import Quickshell.Wayland
 
-// The taskbar: a row of parts, in the order the user chose (Settings.bar).
+// The window of the taskbar: where it is, and when it hides.
 PanelWindow {
     id: bar
 
     required property var modelData
     property string panel
-    readonly property bool editing: panel === "edit"
-    readonly property int gap: Settings.floating ? Theme.gap : 0
+    readonly property var look: Settings.look
+    readonly property int gap: look.floating ? Theme.gap : 0
+    readonly property bool top: look.place === "top"
+    readonly property bool covered: ToplevelManager.toplevels.values.some(w => (w.maximized || w.fullscreen) && !w.minimized)
+    readonly property bool away: panel === "" && !hover.hovered && (look.hide === "auto" || look.hide === "maximized" && covered)
     signal toggle(string what)
-
-    function show(item: Item, list: var): void {
-        menu.show(item, list);
-    }
-    function barMenu(item: Item): void {
-        show(item, [["Edit taskbar", () => bar.toggle("edit")]]);
-    }
+    signal configure(string id)
 
     screen: modelData
+    visible: panel !== "edit"
     anchors {
-        bottom: true
+        top: bar.top
+        bottom: !bar.top
         left: true
         right: true
     }
     implicitHeight: Settings.height + gap
+    exclusiveZone: look.hide === "never" ? implicitHeight : 0
+    WlrLayershell.layer: look.hide === "under" ? WlrLayer.Bottom : WlrLayer.Top
     color: "transparent"
-
-    Menu {
-        id: menu
-        parentWindow: bar
+    // Clicks beside a short or hidden bar go to what is behind it.
+    mask: Region {
+        x: bar.away ? 0 : plate.x
+        y: bar.away ? bar.top ? 0 : bar.height - 3 : 0
+        width: bar.away ? bar.width : plate.width
+        height: bar.away ? 3 : bar.height
     }
-    Rectangle {
-        id: plate
+
+    Item {
         anchors.fill: parent
-        anchors.leftMargin: bar.gap
-        anchors.rightMargin: bar.gap
-        anchors.bottomMargin: bar.gap
-        radius: Settings.floating ? Theme.round : 0
-        color: Theme.panel
-        border.width: Settings.floating || bar.editing ? 1 : 0
-        border.color: bar.editing ? Theme.main : Theme.edge
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton
-            onClicked: bar.barMenu(plate)
+        HoverHandler {
+            id: hover
         }
-        RowLayout {
-            id: row
-            anchors.fill: parent
-            anchors.leftMargin: 5
-            anchors.rightMargin: 5
-            spacing: 4
-
-            Repeater {
-                id: parts
-                model: Settings.bar
-                Loader {
-                    id: slot
-                    required property string modelData
-                    Layout.fillWidth: modelData === "spacer"
-                    Layout.alignment: Qt.AlignVCenter
-                    Component.onCompleted: if (Settings.parts[modelData])
-                        setSource("Part" + modelData.charAt(0).toUpperCase() + modelData.slice(1) + ".qml", {
-                            bar: bar
-                        })
-
-                    Rectangle {
-                        visible: bar.editing
-                        z: 5
-                        anchors.fill: parent
-                        anchors.margins: 1
-                        radius: Theme.control
-                        color: "#301CB0C4"
-                        border.color: Theme.main
-                        Label {
-                            anchors.centerIn: parent
-                            visible: slot.modelData === "spacer"
-                            text: "Empty space"
-                            font.pixelSize: Theme.small
-                            color: Theme.mist
-                        }
-                    }
-                }
-            }
-        }
-        // While editing, the parts can be dragged. This lies above them, because they are
-        // made anew each time the order changes.
-        MouseArea {
-            property int held: -1
-
-            function at(x: real): int {
-                for (let i = 0; i < parts.count; i++) {
-                    const p = parts.itemAt(i);
-                    if (p && x >= p.x + row.x - 2 && x < p.x + row.x + p.width + 2)
-                        return i;
-                }
-                return -1;
-            }
-            visible: bar.editing
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: held >= 0 ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-            onPressed: e => {
-                held = at(e.x);
-                if (e.button === Qt.RightButton && held >= 0) {
-                    const i = held;
-                    bar.show(parts.itemAt(i), [["Remove " + Settings.parts[Settings.bar[i]][0], () => Settings.remove(i)]]);
-                    held = -1;
-                }
-            }
-            onReleased: held = -1
-            onPositionChanged: e => {
-                if (held < 0)
-                    return;
-                const to = e.x < parts.itemAt(held).x + row.x ? held - 1 : e.x > parts.itemAt(held).x + row.x + parts.itemAt(held).width ? held + 1 : held;
-                if (to === held || to < 0 || to >= parts.count)
-                    return;
-                const next = parts.itemAt(to), middle = next.x + row.x + next.width / 2;
-                if (to < held ? e.x < middle : e.x > middle) {
-                    Settings.move(held, to);
-                    held = to;
+        Plate {
+            id: plate
+            window: bar
+            panel: bar.panel
+            x: Settings.look.wide === "full" ? bar.gap : Settings.look.align === "left" ? bar.gap : Settings.look.align === "right" ? bar.width - width - bar.gap : (bar.width - width) / 2
+            y: (bar.away ? (bar.top ? -1 : 1) * (bar.height + 4) : 0) + (bar.top ? bar.gap : 0)
+            width: Settings.look.wide === "full" ? bar.width - 2 * bar.gap : Math.min(needed, bar.width - 2 * bar.gap)
+            height: Settings.height
+            onToggle: what => bar.toggle(what)
+            onConfigure: id => bar.configure(id)
+            Behavior on y {
+                NumberAnimation {
+                    duration: 140
+                    easing.type: Easing.OutCubic
                 }
             }
         }

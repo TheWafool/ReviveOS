@@ -8,6 +8,7 @@ ShellRoot {
 
     // The open panel: "start", "quick" or none.
     property string panel
+    property string chosen
 
     function toggle(what: string): void {
         panel = panel === what ? "" : what;
@@ -53,6 +54,10 @@ ShellRoot {
         Taskbar {
             panel: root.panel
             onToggle: what => root.toggle(what)
+            onConfigure: id => {
+                root.chosen = id;
+                root.panel = "edit";
+            }
         }
     }
     // The guard spares the app in use, so it has to know which one that is.
@@ -83,7 +88,8 @@ ShellRoot {
     }
     LazyLoader {
         active: root.panel === "edit"
-        EditBar {
+        Editor {
+            chosen: root.chosen
             onDone: root.panel = ""
         }
     }

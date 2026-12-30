@@ -2,6 +2,6 @@ import QtQuick
 
 Part {
     label: "Empty space"
-    width: 24
+    width: opts.kind === "fixed" ? opts.size : 24
     still: true
 }

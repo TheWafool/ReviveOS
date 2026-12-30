@@ -4,7 +4,10 @@ Needs flat pointer speed in the test PC. Starts from the top left corner."""
 import socket, sys, time
 from pathlib import Path
 s = socket.socket(socket.AF_UNIX); s.connect(str(Path.home() / ".cache/reviveos/vm" / sys.argv[1] / "mon"))
-def say(t): s.sendall((t + "\n").encode()); time.sleep(0.012)
+def say(t):
+    s.sendall((t + "\n").encode()); time.sleep(0.012)
+    try: s.recv(65536, socket.MSG_DONTWAIT)             # its answers would fill up and block it
+    except BlockingIOError: pass
 for _ in range(30): say("mouse_move -100 -100")
 x = y = 0
 for a in sys.argv[2:]:

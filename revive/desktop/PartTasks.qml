@@ -7,6 +7,7 @@ Row {
     id: me
 
     required property var bar
+    property var opts: ({})
     readonly property var groups: {
         const out = Settings.pinned.map(id => ({
                     key: id,
@@ -16,7 +17,7 @@ Row {
         for (const w of ToplevelManager.toplevels.values) {
             const entry = DesktopEntries.heuristicLookup(w.appId);
             const key = entry?.id ?? w.appId;
-            let g = Settings.titles ? out.find(g => g.key === key && g.windows.length === 0) : out.find(g => g.key === key);
+            let g = opts.names ? out.find(g => g.key === key && g.windows.length === 0) : out.find(g => g.key === key);
             if (!g) {
                 g = {
                     key: key,
@@ -50,7 +51,7 @@ Row {
         }
         if (g.windows.length > 0)
             list.push([g.windows.length > 1 ? "Close all" : "Close", () => g.windows.forEach(w => w.close())]);
-        bar.show(item, list);
+        bar.barMenu(item, list);
     }
 
     spacing: 4
@@ -65,10 +66,10 @@ Row {
             required property var modelData
             readonly property int count: modelData.windows.length
             readonly property bool on: modelData.windows.some(w => w.activated)
-            readonly property bool wide: Settings.titles && count > 0
+            readonly property bool wide: me.opts.names && count > 0
 
             bar: me.bar
-            width: wide ? 180 : height + 6
+            width: wide ? me.opts.wide : height + 6
             open: on
             label: modelData.windows[0]?.title ?? modelData.entry?.name ?? modelData.key
             onPressed: me.press(modelData)
@@ -77,30 +78,30 @@ Row {
             Image {
                 x: task.wide ? 10 : (parent.width - width) / 2
                 y: (parent.height - height) / 2 - (task.wide ? 0 : 2)
-                width: Math.round(Settings.height * 0.56)
+                width: Math.round(Settings.height * me.opts.size / 100)
                 height: width
                 source: Quickshell.iconPath(task.modelData.entry?.icon ?? task.modelData.key, "application-x-executable")
                 sourceSize: Qt.size(width, height)
             }
             Label {
                 visible: task.wide
-                x: Settings.height * 0.56 + 20
+                x: Settings.height * me.opts.size / 100 + 20
                 width: parent.width - x - 8
                 height: parent.height
                 text: task.label
             }
             // One mark for each window, a long one for the app in use.
             Row {
-                visible: task.count > 0
+                visible: task.count > 0 && me.opts.mark !== "none"
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 1
                 spacing: 3
                 Repeater {
-                    model: Math.min(3, task.count)
+                    model: me.opts.mark === "line" ? 1 : Math.min(3, task.count)
                     Rectangle {
                         required property int index
-                        width: task.on && index === 0 ? 16 : 5
+                        width: me.opts.mark === "line" ? task.width - 12 : task.on && index === 0 ? 16 : 5
                         height: 3
                         radius: 1.5
                         color: task.on ? Theme.main : Theme.mist

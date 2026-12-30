@@ -31,7 +31,7 @@ PanelWindow {
     Rectangle {
         id: box
         x: me.middle ? (parent.width - width) / 2 : me.right ? parent.width - width - Theme.gap : Theme.gap
-        y: parent.height - height - Theme.gap
+        y: Settings.look.place === "top" ? Theme.gap : parent.height - height - Theme.gap
         width: Math.min(me.wide, parent.width - 2 * Theme.gap)
         height: Math.min(me.high, parent.height - 2 * Theme.gap)
         radius: Theme.round

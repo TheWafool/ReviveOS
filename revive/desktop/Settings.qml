@@ -7,45 +7,117 @@ import Quickshell.Io
 Singleton {
     id: me
 
-    property alias bar: data.bar
-    property alias pinned: data.pinned
-    property alias floating: data.floating
-    property alias titles: data.titles
-    property alias height: data.height
+    // Widgets from left to right: { id, type, set }. `set` holds changed options only.
+    readonly property var bar: data.bar
+    readonly property var pinned: data.pinned
+    // How the bar looks, see `usual`.
+    readonly property var look: Object.assign({}, usual, data.look)
+    readonly property int height: look.height
 
-    // Name and description of every part the taskbar can have.
-    readonly property var parts: ({
-            start: ["Start menu", "view-app-grid-symbolic"],
-            tasks: ["Apps", "window"],
-            spacer: ["Empty space", "distribute-horizontal-equal"],
-            desktops: ["Desktops", "virtual-desktops"],
-            music: ["Music", "music-note-16th"],
-            load: ["Processor and memory", "speedometer"],
-            tray: ["App icons", "arrow-up"],
-            status: ["Network and sound", "configure"],
-            clock: ["Clock", "clock"],
-            peek: ["Show desktop", "user-desktop"]
+    readonly property var usual: ({
+            place: "bottom",
+            wide: "full",
+            align: "center",
+            hide: "never",
+            back: "solid",
+            floating: true,
+            height: 48,
+            corners: 16
         })
-    readonly property list<string> usual: ["start", "tasks", "spacer", "tray", "status", "clock", "peek"]
+    // Ready-made bars. They keep the pinned apps.
+    readonly property var layouts: [
+        {
+            name: "Revive",
+            look: {},
+            bar: ["start", "tasks", "spacer", "tray", "status", "clock", "peek"]
+        },
+        {
+            name: "Centered",
+            look: {
+                height: 52
+            },
+            bar: ["spacer", "start", "tasks", "spacer", "tray", "status", "clock"]
+        },
+        {
+            name: "Classic",
+            look: {
+                floating: false,
+                corners: 0,
+                height: 40
+            },
+            bar: [["start", {
+                        text: "Start"
+                    }], ["tasks", {
+                        names: true
+                    }], "spacer", "tray", "status", "clock"]
+        },
+        {
+            name: "Dock",
+            look: {
+                wide: "fit",
+                height: 60,
+                corners: 20,
+                hide: "maximized"
+            },
+            bar: ["start", ["tasks", {
+                        size: 70
+                    }], "status", "clock"]
+        }
+    ]
 
-    function add(name: string): void {
-        const at = bar.indexOf("spacer") + 1;
-        bar = [...bar.slice(0, at), name, ...bar.slice(at)];
+    property var past: []
+
+    function remember(): void {
+        past = [...past.slice(-50), JSON.stringify([data.bar, data.look])];
     }
-    function remove(i: int): void {
-        bar = bar.filter((b, n) => n !== i);
+    function undo(): void {
+        if (past.length === 0)
+            return;
+        const [bar, look] = JSON.parse(past[past.length - 1]);
+        past = past.slice(0, -1);
+        data.bar = bar;
+        data.look = look;
     }
-    function move(from: int, to: int): void {
-        const l = [...bar];
-        l.splice(to, 0, ...l.splice(from, 1));
-        bar = l;
+    function make(part: var): var {
+        const [type, set] = Array.isArray(part) ? part : [part, {}];
+        return {
+            id: type + Math.random().toString(36).slice(2, 8),
+            type: type,
+            set: set
+        };
+    }
+    function setBar(list: var): void {
+        remember();
+        data.bar = list;
+    }
+    function setLook(key: string, value: var): void {
+        if (look[key] === value)
+            return;
+        remember();
+        data.look = Object.assign({}, data.look, {
+            [key]: value
+        });
+    }
+    function setOption(id: string, key: string, value: var): void {
+        remember();
+        data.bar = bar.map(p => p.id === id ? {
+                id: p.id,
+                type: p.type,
+                set: Object.assign({}, p.set, {
+                    [key]: value
+                })
+            } : p);
+    }
+    function useLayout(l: var): void {
+        remember();
+        data.bar = l.bar.map(make);
+        data.look = l.look;
     }
     function pin(id: string, on: bool): void {
-        pinned = on ? [...pinned, id] : pinned.filter(p => p !== id);
+        data.pinned = on ? [...pinned, id] : pinned.filter(p => p !== id);
     }
 
     FileView {
-        id: file
         path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/revive/desktop.json"
         printErrors: false
         watchChanges: true
@@ -55,11 +127,13 @@ Singleton {
 
         JsonAdapter {
             id: data
-            property list<string> bar: me.usual
-            property list<string> pinned: ["foot"]
-            property bool floating: true
-            property bool titles: false
-            property int height: 48
+            property var bar: me.layouts[0].bar.map((t, i) => ({
+                        id: t + i,
+                        type: t,
+                        set: {}
+                    }))
+            property var look: ({})
+            property var pinned: ["foot"]
         }
     }
 }

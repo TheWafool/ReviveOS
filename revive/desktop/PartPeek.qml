@@ -2,10 +2,11 @@ import QtQuick
 import Quickshell.Wayland
 
 Part {
+    id: me
     property var away: []
 
     label: "Show desktop"
-    width: 14
+    width: opts.look === "icon" ? height : 14
     onPressed: {
         const open = [...ToplevelManager.toplevels.values].filter(w => !w.minimized);
         if (open.length > 0) {
@@ -19,7 +20,13 @@ Part {
             away = [];
         }
     }
+    Symbol {
+        visible: me.opts.look === "icon"
+        anchors.centerIn: parent
+        name: "user-desktop"
+    }
     Rectangle {
+        visible: me.opts.look !== "icon"
         anchors.centerIn: parent
         width: 3
         height: parent.height * 0.5

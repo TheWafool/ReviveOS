@@ -5,6 +5,8 @@ Rectangle {
     id: me
 
     required property var bar
+    // Its options, see Parts.qml.
+    property var opts: ({})
     property string label
     property bool open: false
     property bool still: false
@@ -18,7 +20,7 @@ Rectangle {
     color: !still && (open || mouse.containsMouse) ? Theme.hover : "transparent"
     Accessible.role: Accessible.Button
     Accessible.name: label
-    onMenu: bar.barMenu(me)
+    onMenu: bar.barMenu(me, [])
 
     MouseArea {
         id: mouse
