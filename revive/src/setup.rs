@@ -32,6 +32,8 @@ pub enum Space {
     Whole,
     /// Use only the free space and leave every existing partition alone.
     Free,
+    /// Put ReviveOS where this partition is and leave the others alone.
+    Part(u32),
 }
 
 /// Everything the installer needs to know. Can also come from a file.
@@ -91,10 +93,17 @@ impl Answers {
 }
 
 /// The biggest gap between partitions, in bytes. `None` if the disk has no GPT.
+fn is_gpt(disk: &str) -> bool {
+    table_of(disk).is_ok_and(|t| t["label"] == "gpt")
+}
+
+fn table_of(disk: &str) -> Result<serde_json::Value> {
+    let j: serde_json::Value = serde_json::from_str(&sys::run("sfdisk", &["--json", disk])?)?;
+    Ok(j["partitiontable"].clone())
+}
+
 fn largest_gap(disk: &str) -> Option<u64> {
-    let j: serde_json::Value =
-        serde_json::from_str(&sys::run("sfdisk", &["--json", disk]).ok()?).ok()?;
-    let t = &j["partitiontable"];
+    let t = table_of(disk).ok()?;
     if t["label"] != "gpt" {
         return None;
     }
@@ -216,6 +225,17 @@ fn places() -> Result<Vec<Place>> {
                 holds: holds.clone(),
             });
         }
+        let parts = disks::parts(&d.dev);
+        if parts.len() > 1 && is_gpt(&d.dev) {
+            for p in parts.iter().filter(|p| p.size > SMALLEST + BOOT_SIZE) {
+                out.push(Place {
+                    disk: d.dev.clone(),
+                    space: Space::Part(p.number),
+                    label: format!("partition {} ({}) of {label}", p.number, size(p.size)),
+                    holds: p.kind.unwrap_or("unknown data").to_owned(),
+                });
+            }
+        }
         if d.size > SMALLEST + BOOT_SIZE {
             out.push(Place {
                 disk: d.dev,
@@ -273,6 +293,10 @@ fn questions() -> Result<Option<Answers>> {
                     Space::Free => (
                         "Install alongside".to_owned(),
                         format!("Keeps {}. Uses {}", p.holds, p.label),
+                    ),
+                    Space::Part(_) => (
+                        "Replace one partition".to_owned(),
+                        format!("DELETES {}. Only {}", p.holds, p.label),
                     ),
                     Space::Whole if p.holds.is_empty() => (
                         "Use this disk".to_owned(),
@@ -362,6 +386,13 @@ fn questions() -> Result<Option<Answers>> {
                     (Space::Free, _) => {
                         ui::good(&format!("Stays as it is: {}", p.holds));
                         Button::new("Install")
+                    }
+                    (Space::Part(_), _) => {
+                        ui::warn(&format!(
+                            "This deletes {} on {}. It cannot be undone. The other partitions stay.",
+                            p.holds, p.label
+                        ));
+                        Button::risky("Delete it and install")
                     }
                     (Space::Whole, true) => Button::new("Install"),
                     (Space::Whole, false) => {
@@ -516,10 +547,11 @@ fn extras(store: &mut Store, catalog: &catalog::Catalog, names: &[String]) -> Ve
     apps
 }
 
-/// Creates the two partitions and returns (boot, system).
-fn partition(disk: &str, space: Space) -> Result<(PathBuf, PathBuf)> {
-    let boot = format!("size={}, type=U, name=\"ReviveOS boot\"\n", BOOT_SIZE / 512);
+/// Writes the two new partitions into the disk's table.
+fn divide(disk: &str, space: Space) -> Result<()> {
+    let boot = "size=1GiB, type=U, name=\"ReviveOS boot\"\n";
     let root = "type=L, name=\"ReviveOS\"\n";
+    let append = ["--append", "--wipe-partitions", "always", disk];
     match space {
         Space::Whole => {
             let _ = sys::run("wipefs", &["-a", disk]);
@@ -536,23 +568,67 @@ fn partition(disk: &str, space: Space) -> Result<(PathBuf, PathBuf)> {
                 gap > SMALLEST + BOOT_SIZE,
                 "not enough free space on {disk}"
             );
+            sys::feed("sfdisk", &append, &format!("{boot}{root}"))?;
+        }
+        Space::Part(number) => {
+            let t = table_of(disk)?;
+            ensure!(t["label"] == "gpt", "{disk} has an old partition table");
+            let sector = t["sectorsize"].as_u64().unwrap_or(512);
+            let old = t["partitions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|p| {
+                    let node = p["node"].as_str().unwrap_or_default();
+                    node.strip_prefix(disk)
+                        .is_some_and(|n| n.trim_start_matches('p') == number.to_string())
+                })
+                .with_context(|| format!("{disk} has no partition {number}"))?;
+            let (start, len) = old["start"]
+                .as_u64()
+                .zip(old["size"].as_u64())
+                .context("the partition table is not readable")?;
+            // Both new ones stay exactly inside the old one, at full megabytes.
+            let mb = (1 << 20) / sector;
+            let first = start.div_ceil(mb) * mb;
+            let second = first + BOOT_SIZE / sector;
+            let end = (start + len) / mb * mb;
+            ensure!(
+                end > first && (end - first) * sector > SMALLEST + BOOT_SIZE,
+                "partition {number} is too small"
+            );
+            sys::run("sfdisk", &["--delete", disk, &number.to_string()])?;
             sys::feed(
                 "sfdisk",
-                &["--append", "--wipe-partitions", "always", disk],
-                &format!("{boot}{root}"),
+                &append,
+                &format!(
+                    "start={first}, {boot}start={second}, size={}, {root}",
+                    end - second
+                ),
             )?;
         }
     }
+    Ok(())
+}
+
+/// Creates the two partitions and returns (boot, system).
+fn partition(disk: &str, space: Space) -> Result<(PathBuf, PathBuf)> {
+    let ids = |t: &serde_json::Value| -> Vec<String> {
+        let all = t["partitions"].as_array().into_iter().flatten();
+        all.filter_map(|p| Some(p["uuid"].as_str()?.to_owned()))
+            .collect()
+    };
+    let before = table_of(disk).map(|t| ids(&t)).unwrap_or_default();
+    divide(disk, space)?;
     let begin = Instant::now();
     loop {
-        let j: serde_json::Value = serde_json::from_str(&sys::run("sfdisk", &["--json", disk])?)?;
-        let parts = j["partitiontable"]["partitions"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        // The last ones with our names are the ones just made.
+        let t = table_of(disk)?;
+        // Only the ones just made, never those of an older ReviveOS next to them.
         let find = |name: &str| -> Option<PathBuf> {
-            let p = parts.iter().rev().find(|p| p["name"] == name)?;
+            let p = t["partitions"]
+                .as_array()?
+                .iter()
+                .find(|p| p["name"] == name && !before.iter().any(|b| p["uuid"] == b.as_str()))?;
             Some(PathBuf::from(p["node"].as_str()?)).filter(|p| p.exists())
         };
         if let (Some(b), Some(r)) = (find("ReviveOS boot"), find("ReviveOS")) {
@@ -822,6 +898,38 @@ mod tests {
         }
         assert!(table(include_str!("keyboards.txt")).all(|l| l.len() == 3));
         assert!(taken("systemd-network") && taken("root") && !taken("sam"));
+    }
+
+    /// Replacing one partition must not move or change any other.
+    #[test]
+    fn one_partition() -> Result<()> {
+        let file = std::env::temp_dir().join(format!("revive-parts-{}", std::process::id()));
+        fs::File::create(&file)?.set_len(100 << 30)?;
+        let disk = file.to_string_lossy().into_owned();
+        let old = "label: gpt\nsize=4GiB, type=U\nsize=50GiB, type=L\nsize=16MiB\nsize=30GiB\n";
+        sys::feed("sfdisk", &[&disk], old)?;
+        let all = |t: serde_json::Value| t["partitions"].as_array().cloned().unwrap_or_default();
+        let before = all(table_of(&disk)?);
+        assert!(divide(&disk, Space::Part(1)).is_err(), "too small");
+        assert!(divide(&disk, Space::Part(9)).is_err(), "not there");
+        assert_eq!(all(table_of(&disk)?), before, "a refusal changes nothing");
+        divide(&disk, Space::Part(4))?;
+        let after = all(table_of(&disk)?);
+        fs::remove_file(&file)?;
+        assert_eq!(after[..3], before[..3], "the others stay as they were");
+        let at = |p: &serde_json::Value, k: &str| p[k].as_u64().unwrap_or_default();
+        let (from, to) = (
+            at(&before[3], "start"),
+            at(&before[3], "start") + at(&before[3], "size"),
+        );
+        let new = &after[3..];
+        assert_eq!(new.len(), 2);
+        assert_eq!(at(&new[0], "size") * 512, BOOT_SIZE);
+        assert!(
+            new.iter()
+                .all(|p| at(p, "start") >= from && at(p, "start") + at(p, "size") <= to)
+        );
+        Ok(())
     }
 
     #[test]

@@ -60,37 +60,58 @@ pub fn disks() -> Vec<Disk> {
         .collect()
 }
 
-/// What is on a disk, in words, such as "Windows". Empty if there is nothing.
-pub fn holds(dev: &str) -> String {
-    let own = Path::new(dev);
-    let name = own.file_name().unwrap_or_default().to_string_lossy();
-    let mut parts: Vec<PathBuf> = block_devices()
+pub struct Part {
+    pub dev: PathBuf,
+    pub number: u32,
+    pub size: u64,
+    /// What is on it, such as "Windows files". None for start files and empty ones.
+    pub kind: Option<&'static str>,
+}
+
+/// The partitions of a disk.
+pub fn parts(disk: &str) -> Vec<Part> {
+    let name = Path::new(disk)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    block_devices()
         .into_iter()
-        .filter(|p| {
-            let n = p.file_name().unwrap_or_default().to_string_lossy();
-            Path::new(&format!("/sys/class/block/{name}/{n}/partition")).exists()
+        .filter_map(|dev| {
+            let n = dev.file_name()?.to_string_lossy().into_owned();
+            let file = format!("/sys/class/block/{name}/{n}/partition");
+            let number = fs::read_to_string(file).ok()?.trim().parse().ok()?;
+            Some(Part {
+                number,
+                size: size_of(&dev),
+                kind: kind_on(&dev),
+                dev,
+            })
         })
-        .collect();
+        .collect()
+}
+
+fn kind_on(dev: &Path) -> Option<&'static str> {
+    let mut b = vec![0u8; 0x10048];
+    File::open(dev).ok()?.read_exact_at(&mut b, 0).ok()?;
+    kind_of(&b, &attr_line(dev, "PARTNAME="))
+}
+
+/// What is on a disk, in words, such as "Windows files and Linux". Empty if there is nothing.
+pub fn holds(disk: &str) -> String {
+    let parts = parts(disk);
+    let mut found: Vec<&str> = parts.iter().filter_map(|p| p.kind).collect();
     if parts.is_empty() {
-        parts.push(own.to_owned());
-    }
-    let mut found: Vec<&str> = Vec::new();
-    for p in &parts {
-        let mut b = vec![0u8; 0x10048];
-        let Ok(f) = File::open(p) else { continue };
-        if f.read_exact_at(&mut b, 0).is_err() {
-            continue;
-        }
-        let label = attr_line(p, "PARTNAME=");
-        if let Some(k) = kind_of(&b, &label)
-            && !found.contains(&k)
-        {
-            found.push(k);
-        }
-    }
-    if found.is_empty() && parts[0] != own {
+        found.extend(kind_on(Path::new(disk)));
+    } else if found.is_empty() {
         found.push("other data");
     }
+    let mut seen = Vec::new();
+    found.retain(|k| {
+        !seen.contains(k) && {
+            seen.push(*k);
+            true
+        }
+    });
     match found.split_last() {
         Some((last, [])) => (*last).to_owned(),
         Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
