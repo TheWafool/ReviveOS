@@ -21,7 +21,7 @@ start. This handbook is part of every installed system and works without interne
 |---|---|---|
 | `reviveos-VERSION-x86_64.iso` | 160 MB | Downloads what you choose while installing |
 | `...-home-offline-...` | 2.5 GB | Home without internet, with Firefox, LibreOffice, VLC and more |
-| `...-server-offline-...` | 1.6 GB | Server without internet, with every server package except Jellyfin |
+| `...-server-offline-...` | 1.6 GB | Server without internet, with most of the server packages |
 
 All three also repair. Without internet, the installer only offers what is on the drive.
 

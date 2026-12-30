@@ -72,7 +72,6 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 
 ## Next
 - **In-place installer** (after build 1): an app for Windows, later Linux, that shrinks the system, makes its own boot partition and restarts into Revive with the answers. "Replace" also installs next to the old system first, copies and checks the user's files, and removes the old system only later, when the user says so. Watch out for BitLocker, too little space, 100 MB EFI partitions and power loss.
-- **Build 2:** desktop, own apps, anti-choke daemon and choke key. Plan and order: `docs/build-2.md`.
 - **Repair kit** (built before build 3 at the user's wish): see "Repair kit" below. Microsoft's repair tools cannot be shipped. Still to do: a launcher for Claude on a running Windows PC (needs a Windows Rust target), Codex.
 - **Hosting (proposed, not decided):** GitHub Releases in a public repo for our own packages and the signed catalogs. Everything else comes from cache.nixos.org.
 
