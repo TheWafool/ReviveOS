@@ -8,7 +8,7 @@ Item {
     id: me
 
     property real radius: Theme.round
-    property real cover: 0.5
+    property real cover: 0.68
     property bool shadow: true
     // How far the light reaches down.
     property real shine: Math.min(height * 0.48, 46)
@@ -45,13 +45,18 @@ Item {
             width: parent.width
             height: me.shine
             gradient: Gradient {
+                // Strong only at the very top, so that text stays easy to read.
                 GradientStop {
                     position: 0
-                    color: "#58FFFFFF"
+                    color: "#60FFFFFF"
+                }
+                GradientStop {
+                    position: 0.3
+                    color: "#20FFFFFF"
                 }
                 GradientStop {
                     position: 1
-                    color: "#1CFFFFFF"
+                    color: "#10FFFFFF"
                 }
             }
         }

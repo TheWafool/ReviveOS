@@ -40,7 +40,6 @@ PanelWindow {
         height: box.height
         opacity: box.opacity
         origin: Qt.point(0, 0)
-        cover: 0.5
     }
     Item {
         id: box

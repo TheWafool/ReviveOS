@@ -61,7 +61,7 @@ Item {
         visible: me.look.back !== "none"
         anchors.fill: parent
         radius: me.look.corners
-        cover: me.look.back === "glass" ? 0.12 : 0.5
+        cover: me.look.back === "glass" ? 0.45 : 0.68
         area: Qt.size(me.window.width, me.window.screen?.height ?? 0)
         origin: Qt.point(me.x, me.y + (me.window.top_ ? 0 : area.height - me.window.height))
     }
