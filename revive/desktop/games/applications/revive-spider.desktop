@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Spider
+Comment=Solitaire with ten columns
+Exec=revive app spider
+Icon=revive-spider
+Categories=Game;CardGame;
+Keywords=cards;patience;
+StartupWMClass=revive-spider

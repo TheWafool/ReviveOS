@@ -22,3 +22,53 @@ export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) + 0
     let more = true; while (more && !g.end) more = g.cells.some((c, i) => R.openAround(g, i).length > 0); assert.equal(g.end, "won", "opening around numbers");
     console.log("Minesweeper: fine");
 }
+
+{ // Solitaire, FreeCell, Spider: 40 games of each kind, played by following the hints
+    const R = load("patience.js");
+    const whole = g => g.piles.flat().map(c => c.id).sort((a, b) => a - b);
+    assert.deepEqual(R.freecell.deal("", null, 1).piles.slice(8).map(p => p.at(0)).map(c => c.r + c.s), ["11d", "2d", "9h", "11c", "5d", "7h", "7c", "5h"], "deal number 1 is the known one");
+    for (const game of Object.values(R.games)) for (const level of game.levels.length ? game.levels : [{ key: "" }]) {
+        let won = 0;
+        for (let s = 1; s <= 40; s++) {
+            const g = game.deal(level.key, seeded(s)), all = whole(g), r = seeded(s + 9000), seen = new Set();
+            assert.equal(new Set(all).size, all.length); assert.equal(all.length, game.key === "spider" ? 104 : 52);
+            for (let n = 0; n < 700 && !R.won(game, g); n++) {
+                let m = R.hint(game, g); const k = JSON.stringify(g.piles.map(p => p.map(c => c.id)));
+                if (seen.has(k) || !m) { // been here: any allowed move
+                    const any = []; g.piles.forEach((p, i) => p.forEach((c, j) => { if (game.take(g, i, j)) game.places.forEach((_, t) => { if (t !== i && game.drop(g, p.slice(j), i, t)) any.push([i, j, t]); }); }));
+                    if (!any.length && !m) break; m = any.length ? any[Math.floor(r() * any.length)] : m;
+                }
+                seen.add(k);
+                assert(m[0] === -1 ? R.press(game, g) : R.move(game, g, ...m), "a hint is a legal move");
+                assert.deepEqual(whole(g), all, "no card is lost");
+            }
+            won += R.won(game, g);
+        }
+        console.log(`${game.name} ${level.name ?? ""}: fine, ${won} of 40 won by hints alone`);
+    }
+    // What must not be allowed
+    const K = R.klondike, g = K.deal("one", seeded(3)); assert(!K.take(g, 0, 0)); assert(!K.take(g, 12, 0), "a covered card");
+    const F = R.freecell, f = F.deal("", null, 5); assert(!F.drop(f, f.piles[8].slice(-2), 8, 0), "two cards in one cell"); f.piles[0] = [f.piles[9].pop()]; assert(!F.drop(f, [f.piles[8].at(-1)], 8, 0), "a full cell");
+}
+
+{ // Hearts: 200 whole games between four computer players
+    const R = load("hearts.js"); let rounds = 0, moons = 0; const wins = [0, 0, 0, 0], sum = [0, 0];
+    for (let s = 1; s <= 200; s++) {
+        const r = seeded(s); let g = R.start(r);
+        while (g.phase !== "over") {
+            if (g.phase === "scored") g = R.round(g, r);
+            if (g.phase === "pass") R.swap(g, s % 2 ? R.give(g.hands[0]) : g.hands[0].slice(0, 3));
+            assert(g.hands.every(h => h.length === 13)); assert.equal(new Set(g.hands.flat().map(c => c.id)).size, 52);
+            while (g.phase === "play") {
+                const can = R.allowed(g, g.turn); assert(can.length > 0);
+                // Every second game, player 0 plays at random: the others should beat that clearly.
+                const c = g.turn === 0 && s % 2 === 0 ? can[Math.floor(r() * can.length)] : R.think(g, g.turn);
+                assert(R.play(g, c), "a computer player follows the rules"); if (g.trick.length === 4) R.collect(g);
+            }
+            const p = g.points.reduce((a, b) => a + b); assert(p === 26 || p === 78); moons += p === 78; rounds++;
+        }
+        const low = Math.min(...g.total); if (s % 2) wins[g.total.indexOf(low)]++; else sum[g.total[0] === low ? 1 : 0]++;
+    }
+    assert(sum[1] < 20, "playing at random should rarely win");
+    console.log(`Hearts: fine, ${rounds} rounds, all points taken ${moons} times, wins ${wins}, a random player won ${sum[1]} of 100`);
+}

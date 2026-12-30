@@ -9,14 +9,14 @@ ShellRoot {
     Game {
         id: win
 
-        readonly property var size: Rules.levels.find(l => l.key === level)
-        property var state: Rules.start(size)
+        readonly property var size: Rules.levels.find(l => l.key === level) ?? Rules.levels[0]
+        property var state: Rules.start(Rules.levels[0])
         // Changes with every move, so that the cells look again.
         property int turn: 0
         property int seconds: 0
         property int at: 0
         property bool keys: false
-        readonly property int cell: Math.max(16, Math.floor(Math.min((width - 24) / size.wide, (height - 46 - 24) / size.high)))
+        readonly property int cell: Math.max(16, Math.floor(Math.min((roomWide - 24) / size.wide, (roomHigh - 24) / size.high)))
 
         function begin(): void {
             state = Rules.start(size);
@@ -47,12 +47,12 @@ ShellRoot {
         game: "mines"
         name: "Minesweeper"
         levels: Rules.levels
-        implicitWidth: 40 * Math.max(9, size.wide) * (size.wide > 16 ? 0.85 : 1) + 60
-        implicitHeight: 40 * size.high * (size.wide > 16 ? 0.85 : 1) + 80
-        minimumSize: Qt.size(460, 380)
-        status: turn >= 0 ? Rules.left(state) + " mines left     " + time(seconds) : ""
+        // Cells of about 34 pixels, whatever the level.
+        implicitWidth: Math.max(440, 34 * size.wide + 40)
+        implicitHeight: 34 * size.high + 122
+        minimumSize: Qt.size(440, 380)
+        status: [turn >= 0 ? Rules.left(state) + " mines left" : "", time(seconds)]
         onFresh: begin()
-        onLevelChanged: begin()
         onKey: e => {
             const x = at % state.wide, y = Math.floor(at / state.wide);
             if (e.key === Qt.Key_Left)

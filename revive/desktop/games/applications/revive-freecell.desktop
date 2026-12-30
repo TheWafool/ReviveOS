@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FreeCell
+Comment=Solitaire with four free places
+Exec=revive app freecell
+Icon=revive-freecell
+Categories=Game;CardGame;
+Keywords=cards;patience;
+StartupWMClass=revive-freecell

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hearts
+Comment=Take as few points as you can, against three players
+Exec=revive app hearts
+Icon=revive-hearts
+Categories=Game;CardGame;
+Keywords=cards;tricks;
+StartupWMClass=revive-hearts

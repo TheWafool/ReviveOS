@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Solitaire
+Comment=Sort all cards by suit
+Exec=revive app solitaire
+Icon=revive-solitaire
+Categories=Game;CardGame;
+Keywords=cards;klondike;patience;
+StartupWMClass=revive-solitaire

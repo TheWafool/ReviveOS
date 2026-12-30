@@ -14,7 +14,11 @@ FloatingWindow {
     property string level: saved.level || levels[0]?.key || ""
     property bool canUndo: false
     property bool hasUndo: false
-    property string status
+    // Short facts for the bar at the bottom, such as the time.
+    property var status: []
+    // Space for the table itself.
+    readonly property int roomWide: width
+    readonly property int roomHigh: height - top.height - foot.height
     // What the picked level is called in the results.
     readonly property string kind: level || "all"
     readonly property var result: saved.results[kind] ?? {}
@@ -52,7 +56,15 @@ FloatingWindow {
 
     title: name
     color: "#0B2A32"
-    onVisibleChanged: if (!visible)
+    // Shown once the saved level is known, because that decides its size.
+    visible: false
+    property bool ready: false
+    Component.onCompleted: Qt.callLater(() => {
+        ready = true;
+        fresh();
+        visible = true;
+    })
+    onVisibleChanged: if (ready && !visible)
         Qt.quit()
 
     FileView {
@@ -128,13 +140,6 @@ FloatingWindow {
                 }
             }
         }
-        Label {
-            anchors.right: parent.right
-            anchors.rightMargin: 14
-            height: parent.height
-            text: me.status
-            font.weight: Font.DemiBold
-        }
         Rectangle {
             anchors.bottom: parent.bottom
             width: parent.width
@@ -142,10 +147,36 @@ FloatingWindow {
             color: "#021217"
         }
     }
+    Rectangle {
+        id: foot
+        visible: me.status.length > 0
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: visible ? 36 : 0
+        color: "#0C2D36"
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: "#021217"
+        }
+        Row {
+            anchors.centerIn: parent
+            spacing: 36
+            Repeater {
+                model: me.status
+                Label {
+                    required property string modelData
+                    text: modelData
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
+    }
     FocusScope {
         id: table
         anchors.fill: parent
         anchors.topMargin: top.height
+        anchors.bottomMargin: foot.height
         focus: true
         Keys.onPressed: e => {
             const ctrl = e.modifiers & Qt.ControlModifier;
