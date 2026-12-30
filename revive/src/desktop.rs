@@ -254,6 +254,12 @@ fn announce() {
         let apps = Path::new(&home).join(".local/share/flatpak/exports/share/applications");
         let _ = fs::create_dir_all(apps);
     }
+    // The login opened the store of saved passwords. It closes after two minutes unless it is
+    // told that a session has begun, and apps would then ask for a password of their own.
+    let _ = Command::new("gnome-keyring-daemon")
+        .args(["--start", "--components=secrets"])
+        .stdout(std::process::Stdio::null())
+        .status();
     let names = [
         "import-environment",
         // Without these, apps opened by other apps are not found.
