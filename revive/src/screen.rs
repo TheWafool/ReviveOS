@@ -60,7 +60,8 @@ pub enum Kind {
 
 impl Kind {
     pub fn of(fd: RawFd) -> Self {
-        if is_console(fd) {
+        // sudo puts a layer in between, but the text screen behind it is the same.
+        if is_console(fd) || std::env::var("TERM").is_ok_and(|t| t == "linux") {
             Self::Console
         } else if std::env::var("COLORTERM").is_ok_and(|c| c == "truecolor" || c == "24bit") {
             Self::Window
@@ -234,17 +235,44 @@ pub fn is_console(fd: RawFd) -> bool {
     unsafe { libc::ioctl(fd, KDGKBTYPE as _, &mut kind) == 0 }
 }
 
-/// Our colors, for the PC's own text screen only: other terminals do not understand this.
-pub fn colors() -> Vec<u8> {
-    COLORS
-        .iter()
-        .map(|(c, [r, g, b])| format!("\x1b]P{:X}{r:02x}{g:02x}{b:02x}", *c as u8))
-        .collect::<String>()
-        .into_bytes()
+fn palette(colors: impl Iterator<Item = [u8; 3]>) -> String {
+    colors
+        .enumerate()
+        .map(|(i, [r, g, b])| format!("\x1b]P{i:X}{r:02x}{g:02x}{b:02x}"))
+        .collect()
 }
 
-/// Goes back to the normal colors, visible cursor and an empty screen.
-pub const NORMAL: &[u8] = b"\x1b]R\x1b[0m\x1b[?25h\x1b[2J\x1b[H";
+/// Our colors, for the PC's own text screen only: other terminals do not understand this.
+pub fn colors() -> Vec<u8> {
+    palette(COLORS.iter().map(|c| c.1)).into_bytes()
+}
+
+/// The usual 16 colors, but all of them readable on the dark background.
+const USUAL: [[u8; 3]; 16] = [
+    [8, 12, 16],
+    [222, 84, 84],
+    [96, 196, 118],
+    [222, 180, 70],
+    [92, 148, 232],
+    [190, 124, 214],
+    [28, 176, 196],
+    [204, 214, 218],
+    [104, 122, 130],
+    [246, 120, 120],
+    [134, 226, 152],
+    [248, 214, 110],
+    [132, 180, 250],
+    [216, 160, 236],
+    [120, 236, 246],
+    [240, 246, 248],
+];
+
+/// Gives the text screen back to normal programs: usual colors, visible cursor, empty.
+pub fn normal() -> Vec<u8> {
+    let mut s = palette(USUAL.into_iter());
+    s += "\x1b[0m\x1b[?25h\x1b[2J\x1b[H";
+    s.into_bytes()
+}
 
 const FONTS: [(usize, usize, &[u8]); 3] = [
     (8, 16, include_bytes!("font/16.bin")),

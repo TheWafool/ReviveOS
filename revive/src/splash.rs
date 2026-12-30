@@ -62,7 +62,7 @@ pub fn stop(wait: bool) {
         }
     }
     if let Ok(mut t) = OpenOptions::new().write(true).open(TTY) {
-        let _ = t.write_all(screen::NORMAL);
+        let _ = t.write_all(&screen::normal());
     }
 }
 

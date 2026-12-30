@@ -273,7 +273,7 @@ fn questions() -> Result<Option<Answers>> {
                 let items = places.iter().map(|p| match p.space {
                     Space::Free => (
                         "Next to what is there".to_owned(),
-                        format!("Uses {}. Keeps {}", p.label, p.holds),
+                        format!("Keeps {}. Uses {}", p.holds, p.label),
                     ),
                     Space::Whole if p.holds.is_empty() => (
                         "Use this disk".to_owned(),
@@ -281,7 +281,7 @@ fn questions() -> Result<Option<Answers>> {
                     ),
                     Space::Whole => (
                         "Erase this disk".to_owned(),
-                        format!("{}. DELETES {}", p.label, p.holds),
+                        format!("DELETES {}. {}", p.holds, p.label),
                     ),
                 });
                 let pick = window::list("", &pairs(items.collect()), place)?;

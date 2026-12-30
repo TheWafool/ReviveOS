@@ -74,6 +74,7 @@ fn main() {
                 // The login screen starts with a fresh text screen and its tiny font.
                 if screen::is_console(0) {
                     screen::readable_font(0);
+                    let _ = screen::send(&screen::normal());
                 }
                 Ok(())
             }

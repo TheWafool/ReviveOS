@@ -31,9 +31,12 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - `/etc` belongs to the user: edited files are kept, a new default goes next to them as `.new`. Our units live in `/run/systemd/system`.
 - **AI helper** (`revive ai`): last resort. Uses Kilo's free models without an account, which its docs allow; their makers may keep the data, so it asks first. OVHcloud's free service was dropped: 1000 characters per request and cut-off answers.
 
+- **Look:** `screen.rs` (character grid, colors, console font), `window.rs` (the one window: lists, forms, buttons, package chooser), `logo.rs`, `splash.rs` (startup animation, its own process). `ui.rs` falls back to plain lines without a real terminal, or with `REVIVE_PLAIN=1`. The console can only use the first 8 colors as backgrounds.
+- **Installer data:** `extras.txt` (package groups) and `keyboards.txt`. Fish becomes the login shell when it is ticked; if a login shell's package goes away, that user gets Bash.
+
 ## Build and test
 - `tools/make-catalog.sh` (package list), then `tools/build.sh` (`FAST=1` for a quick, larger ISO). Output: `~/.cache/reviveos/out`. `tools/quick.sh VM` swaps only the program into a running VM.
-- `tests/vm.sh` runs invisible VMs. `tests/golden.sh` makes a clean install, `tests/break.sh CASE` breaks a copy (fstab, accounts, systemd, target, hang, disk, network) and checks that it comes back. `tests/wifi-parts.sh` packs a simulated Wi-Fi router.
+- `tests/vm.sh` runs invisible VMs. `tests/golden.sh` makes a clean install, `tests/break.sh CASE` breaks a copy (fstab, accounts, systemd, target, hang, disk, network) and checks that it comes back. `tests/wizard.sh DIR VM` installs through the pages and photographs them. `tests/look.sh DIR` photographs the startup. `tests/try.sh` opens a window for the user. `tests/wifi-parts.sh` packs a simulated Wi-Fi router.
 - The private catalog key is `~/.config/reviveos/catalog-key.pem`. Never commit it. Losing it means installed systems accept no more updates.
 
 ## Open
@@ -45,9 +48,14 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 
 ## Next
 - **In-place installer** (after build 1): an app for Windows, later Linux, that shrinks the system, makes its own boot partition and restarts into Revive with the answers. "Replace" also installs next to the old system first, copies and checks the user's files, and removes the old system only later, when the user says so. Watch out for BitLocker, too little space, 100 MB EFI partitions and power loss.
-- **Build 2:** desktop, own apps, anti-choke daemon and choke key.
+- **Build 2:** desktop, own apps, anti-choke daemon and choke key. Plan and order: `docs/build-2.md`.
+- **Build 3** (user's ideas, 2026-12-30): games, music and small apps as groups in the package chooser; `revive-devtools`, one package with everything needed to maintain and build ReviveOS plus its documentation; full (offline) editions for desktop and server. Server netinstall: a "Desktop or server?" question in the same ISO, unless the user wants a separate one. Offline packages must be read from the drive, not loaded into memory with the rescue system.
+- **Build 4: repair kit.** A Ventoy-like USB stick: file storage, starting and writing ISOs, repairing other Linux and Windows PCs and Intel Macs, and an AI helper that runs the official tools with the user's own subscriptions (login encrypted on the stick). Microsoft's repair tools cannot be shipped.
+- **Documentation:** in depth, in `docs/`, shipped with every version and readable offline by people and AI models. Start it in build 2.
+- **Hosting (proposed, not decided):** GitHub Releases in a public repo for our own packages and the signed catalogs. Everything else comes from cache.nixos.org.
 
 ## Status
 - Build 1 (terminal system) works in VMs, 2026-12-29. Real hardware is untested.
+- Build 2, step 1 (new Revive look, installer, fish): works in VMs, 2026-12-30. Next: step 2, graphics and sound.
 - Anti-choke experiment: passed (`experiments/anti-choke/`).
 - Steam and Roblox Studio (Vinegar) reach their login screens from Nixpkgs (`experiments/nix-apps/`). GPUs need `/run/opengl-driver` to link to Nix's Mesa.

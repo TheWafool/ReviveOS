@@ -127,7 +127,7 @@ pub fn open() -> Option<Open> {
 fn close() {
     let Some(w) = lock().take() else { return };
     let _ = match w.grid.kind {
-        Kind::Console => screen::send(screen::NORMAL),
+        Kind::Console => screen::send(&screen::normal()),
         Kind::Window | Kind::Simple => screen::send(b"\x1b[0m\x1b[?25h\x1b[?1049l"),
     };
     let _ = terminal::disable_raw_mode();
@@ -137,7 +137,7 @@ fn close() {
 pub fn outside<T>(job: impl FnOnce() -> T) -> T {
     let old = lock().take().inspect(|w| {
         let _ = match w.grid.kind {
-            Kind::Console => screen::send(screen::NORMAL),
+            Kind::Console => screen::send(&screen::normal()),
             Kind::Window | Kind::Simple => screen::send(b"\x1b[0m\x1b[?25h\x1b[?1049l"),
         };
         let _ = terminal::disable_raw_mode();
