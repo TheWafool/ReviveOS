@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Poker
+Comment=Texas Hold'em against four players, with play chips only
+Exec=revive app poker
+Icon=revive-poker
+Categories=Game;CardGame;
+Keywords=cards;casino;holdem;
+StartupWMClass=revive-poker

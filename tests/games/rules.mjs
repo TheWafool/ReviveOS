@@ -89,3 +89,39 @@ export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) + 0
     for (const w of ["bumper", "sling", "letter", "word", "lane", "times", "hole", "shock", "extra", "saved", "lost"]) assert(all[w] > 0, `${w} never happens`);
     scores.sort((a, b) => a - b); console.log(`Pinball: fine, ${Math.round(seconds / 60)} s for each game, middle score ${scores[30]}, best ${scores.at(-1)}`, JSON.stringify(all));
 }
+
+{ // Blackjack: chips add up, and playing the simple way loses about what the books say
+    const R = load("blackjack.js"), r = seeded(5); let g = R.start(r), bets = 0, change = 0, seen = {};
+    const cards = (...n) => n.map(r => ({ s: "s", r }));
+    assert.deepEqual([R.count(cards(1, 6)).n, R.count(cards(1, 6, 10)).n, R.count(cards(1, 1, 9)).n, R.count(cards(10, 5, 9)).n], [17, 17, 21, 24]);
+    for (let i = 0; i < 200000; i++) {
+        g.chips = 10000; assert(R.deal(g, 100, r)); bets++;
+        while (g.phase === "play") {
+            const a = R.acts(g), c = g.hands[g.at].cards, { n, soft } = R.count(c), up = Math.min(10, g.dealer[0].r), weak = up >= 2 && up <= 6, pair = a.includes("split") && Math.min(10, c[0].r);
+            const what = pair && (pair === 1 || pair === 8 || (weak && pair !== 10 && pair !== 5 && pair !== 4)) ? "split" : !soft && a.includes("double") && ((n === 11 && up !== 1) || (n === 10 && up < 10 && up > 1) || (n === 9 && weak && up > 2)) ? "double" : soft ? (n < 18 || (n === 18 && (up >= 9 || up === 1)) ? "hit" : "stand") : n < 12 || (n < 17 && !weak) || (n === 12 && up < 4) ? "hit" : "stand";
+            assert(R.act(g, what)); seen[what] = 1;
+        }
+        while (R.dealer(g)); assert.equal(g.phase, "paid"); assert(g.dealer.length > 1 && g.chips - 10000 === g.last); change += g.last; R.next(g);
+    }
+    const edge = change / bets / 100 * 100; assert(edge < 0.4 && edge > -1.6, `house edge ${edge}`); assert.equal(Object.keys(seen).length, 4);
+    console.log(`Blackjack: fine, simple play changes ${edge.toFixed(2)} % of the bet a hand`);
+}
+
+{ // Poker: every five-card hand is counted, then whole games
+    const R = load("poker.js"), d = R.deck(), kinds = {}, r = seeded(11);
+    for (let a = 0; a < 48; a++) for (let b = a + 1; b < 49; b++) for (let c = b + 1; c < 50; c++) for (let e = c + 1; e < 51; e++) for (let f = e + 1; f < 52; f++) { const k = R.kind(R.value([d[a], d[b], d[c], d[e], d[f]])); kinds[k] = (kinds[k] ?? 0) + 1; }
+    assert.deepEqual(R.KINDS.map(k => kinds[k]), [1302540, 1098240, 123552, 54912, 10200, 5108, 3744, 624, 40]);
+    const h = t => t.split(" ").map(c => ({ s: c.at(-1), r: { A: 1, K: 13, Q: 12, J: 11, T: 10 }[c[0]] ?? +c[0] }));
+    assert(R.value(h("As Ks Qs Js Ts 2h 3d")) > R.value(h("9s Ks Qs Js Ts 2h 3d"))); assert(R.value(h("As 2h 3d 4s 5s 9h 9d")) < R.value(h("6s 2h 3d 4s 5s 9h Kd")));
+    assert.equal(R.value(h("As Ah Kd Kh Qs Qd 2c")), R.value(h("Ac Ad Ks Kc Qs Qd 3c"))); assert(Math.abs(R.chance(h("As Ah"), [], 1, r, 20000) - 0.852) < 0.015);
+    const play = (n, me) => { const first = [0, 0, 0, 0, 0], said = {}; let hands = 0, shown = 0;
+        for (let i = 0; i < n; i++) { const g = R.start(r); let steps = 0;
+            for (;;) { assert(++steps < 5000);
+                if (g.phase === "turn") R.turn(g); else if (g.phase === "bet") { const who = g.turn, [w, to] = who === 0 && me ? me(g) : R.think(g, r); said[w] = (said[w] ?? 0) + 1; assert(R.act(g, w, to), `${w} ${to}`); }
+                else { hands++; shown += g.shown; if (g.seats.filter(s => !s.out).length === 1) break; g.phase = "done"; R.deal(g, r); }
+                const sum = g.seats.reduce((n, s) => n + s.chips, 0) + (["bet", "turn"].includes(g.phase) ? R.pot(g) : 0); assert.equal(sum, 5000); assert(g.seats.every(s => s.chips >= 0 && Number.isInteger(s.chips))); }
+            first[g.seats.findIndex(s => !s.out)]++; }
+        return { first, hands: Math.round(hands / n), shown: Math.round(shown / hands * 100), said }; };
+    const own = play(80, null), wild = play(80, g => { const o = R.options(g), x = r(); return x < 0.2 ? ["fold"] : x < 0.75 || !o.raise ? ["call"] : ["raise", o.min + r() * (o.max - o.min) * 0.5]; }), calls = play(80, () => ["call"]);
+    console.log("Poker: fine,", JSON.stringify(own), "a random player won", wild.first[0], "and one who always calls", calls.first[0], "of 80"); assert(wild.first[0] < 16);
+}

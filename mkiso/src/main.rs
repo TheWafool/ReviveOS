@@ -83,7 +83,7 @@ fn make_catalog(
         name: revive::desktop::GAMES.to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
         about:
-            "Minesweeper, Solitaire, FreeCell, Spider, Hearts and chess for the ReviveOS desktop"
+            "Chess, Solitaire, FreeCell, Spider, Hearts, Minesweeper, pinball, blackjack and poker"
                 .to_owned(),
         program: None,
         paths: Vec::new(),

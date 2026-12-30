@@ -23,6 +23,8 @@ ShellRoot {
         readonly property var can: mine ? Rules.allowed(state, 0) : []
 
         function moved(): void {
+            // A new object, because QML does not see changes inside the old one.
+            state = JSON.parse(JSON.stringify(state));
             turn++;
             at = -1;
             keep(state);

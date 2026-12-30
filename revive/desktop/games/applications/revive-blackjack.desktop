@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Blackjack
+Comment=Play chips only. Stay under 21 and beat the dealer
+Exec=revive app blackjack
+Icon=revive-blackjack
+Categories=Game;CardGame;
+Keywords=cards;casino;21;
+StartupWMClass=revive-blackjack
