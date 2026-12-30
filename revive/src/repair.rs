@@ -145,6 +145,11 @@ fn drives() -> Result<()> {
             "make another USB stick start",
             kit::write_iso,
         ),
+        entry(
+            "Make another repair stick",
+            "a copy of this one, without your login",
+            kit::make,
+        ),
         entry("Files on the stick", "", kit::files),
     ];
     while choose("Drives and files", "", &items)? {}
@@ -585,7 +590,7 @@ fn skip(name: &std::ffi::OsStr) -> bool {
         .any(|s| name == *s)
 }
 
-fn weigh(dir: &Path) -> u64 {
+pub fn weigh(dir: &Path) -> u64 {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -600,7 +605,12 @@ fn weigh(dir: &Path) -> u64 {
 }
 
 /// Copies what it can and lists what it cannot, so one bad file never stops it.
-fn copy_all(from: &Path, to: &Path, bar: &ui::Progress, failed: &mut Vec<String>) -> Result<()> {
+pub fn copy_all(
+    from: &Path,
+    to: &Path,
+    bar: &ui::Progress,
+    failed: &mut Vec<String>,
+) -> Result<()> {
     fs::create_dir_all(to)?;
     let list = match fs::read_dir(from) {
         Ok(l) => l,

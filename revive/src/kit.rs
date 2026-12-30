@@ -397,6 +397,95 @@ pub fn write_iso() -> Result<()> {
     Ok(())
 }
 
+/// Turns another stick into a repair kit, with everything of this one except what is private.
+pub fn make() -> Result<()> {
+    need()?;
+    let Some(to) = pick_disk("Which stick?", &[])? else {
+        return Ok(());
+    };
+    ensure!(to.size > 3 << 30, "a stick with at least 4 GB is needed");
+    if !erase_ok(&to)? {
+        return Ok(());
+    }
+    make_on(&to.dev)
+}
+
+fn make_on(dev: &str) -> Result<()> {
+    let own = stick().context("the repair stick was not found")?;
+    let work = "/run/ventoy";
+    sys::run("rm", &["-rf", work])?;
+    sys::run("cp", &["-r", &format!("{TOOLS}/ventoy"), work])?;
+    sys::run("chmod", &["-R", "u+w", work])?;
+    say!("Preparing the stick...");
+    sys::feed(
+        "sh",
+        &["-c", &format!("cd {work} && sh ./Ventoy2Disk.sh -I {dev}")],
+        "y\ny\n",
+    )
+    .context("installing the start menu")?;
+    let _ = sys::run("partprobe", &[dev]);
+    let first = if dev.ends_with(|c: char| c.is_ascii_digit()) {
+        format!("{dev}p1")
+    } else {
+        format!("{dev}1")
+    };
+    let mut n = 0;
+    while info_kind(&first).as_deref() != Some("exfat") {
+        ensure!(n < 40, "the new stick could not be read");
+        n += 1;
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let at = disks::open_any(Path::new(&first), "/run/new-stick", "exfat", 0)?;
+    let mut list: Vec<PathBuf> = [
+        "ventoy",
+        "READ ME.txt",
+        "Claude on Linux.sh",
+        "Claude on Windows.exe",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    let (iso, ..) = image(&own.at).context("our ISO is not on this stick")?;
+    list.push(iso.strip_prefix(&own.at)?.to_owned());
+    for e in fs::read_dir(own.at.join(FOLDER))?.flatten() {
+        // The login stays where it is.
+        if !e.file_name().to_string_lossy().starts_with("private") {
+            list.push(Path::new(FOLDER).join(e.file_name()));
+        }
+    }
+    list.retain(|p| own.at.join(p).exists());
+    let size_of = |p: &Path| {
+        if p.is_dir() {
+            crate::repair::weigh(p)
+        } else {
+            fs::metadata(p).map_or(0, |m| m.len())
+        }
+    };
+    let total = list.iter().map(|p| size_of(&own.at.join(p))).sum();
+    let bar = ui::Progress::new("Copying", total);
+    let mut failed = Vec::new();
+    for p in &list {
+        let (from, to) = (own.at.join(p), at.0.0.join(p));
+        if let Some(d) = to.parent() {
+            fs::create_dir_all(d)?;
+        }
+        if from.is_dir() {
+            crate::repair::copy_all(&from, &to, &bar, &mut failed)?;
+        } else {
+            bar.add(fs::copy(&from, &to).with_context(|| format!("copying {}", p.display()))?);
+        }
+    }
+    ensure!(failed.is_empty(), "not copied: {}", failed.join(", "));
+    crate::store::sync(&at.0.0)?;
+    bar.finish();
+    ui::good("The new repair stick is ready.");
+    Ok(())
+}
+
+fn info_kind(dev: &str) -> Option<String> {
+    other::info(Path::new(dev)).map(|i| i.kind)
+}
+
 /// The stick's own files next to those of the PC.
 pub fn files() -> Result<()> {
     need()?;
@@ -602,6 +691,10 @@ pub fn main(args: &[String]) -> Result<()> {
             }
             Ok(())
         }
+        "make" => {
+            need()?;
+            make_on(args.get(1).context("which stick?")?)
+        }
         "fix" => {
             let dev = args.get(1).context("which partition?")?;
             let o = other::scan()
@@ -610,7 +703,7 @@ pub fn main(args: &[String]) -> Result<()> {
                 .with_context(|| format!("no system was found on {dev}"))?;
             other::fix(&o)
         }
-        other => bail!("unknown command {other}. Known: ai, health, list, fix"),
+        other => bail!("unknown command {other}. Known: ai, health, list, fix, make"),
     }
 }
 

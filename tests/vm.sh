@@ -21,7 +21,7 @@ start)
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
     -drive "if=pflash,format=raw,file=$d/vars.fd" \
     -drive "file=$d/disk.qcow2,if=none,id=hd,discard=unmap,cache=writeback" -device "${DISK:-nvme},drive=hd,serial=test,bootindex=2" \
-    ${DRIVE2:+-drive "file=$DRIVE2,if=none,id=d2,format=raw" -device qemu-xhci,id=x2 -device usb-storage,bus=x2.0,drive=d2} "${media[@]}" -netdev user,id=n0 -device "${NET:-e1000e},netdev=n0,id=nic0" -rtc "base=${CLOCK:-utc}" -device virtio-rng-pci \
+    ${DRIVE2:+-drive "file=$DRIVE2,if=none,id=d2,format=raw" -device qemu-xhci,id=x2 -device usb-storage,bus=x2.0,drive=d2} ${DRIVE3:+-drive "file=$DRIVE3,if=none,id=d3,format=raw,cache=unsafe" -device qemu-xhci,id=x3 -device "usb-storage,bus=x3.0,drive=d3,bootindex=${BOOT3:-9}"} "${media[@]}" -netdev user,id=n0 -device "${NET:-e1000e},netdev=n0,id=nic0" -rtc "base=${CLOCK:-utc}" -device virtio-rng-pci \
     -smbios "type=11,value=io.systemd.stub.kernel-cmdline-extra=console=tty0 console=ttyS0 ${EXTRA:-}" \
     -chardev "socket,id=s,path=$d/serial,server=on,wait=off,logfile=$d/log" -serial chardev:s \
     -device qemu-xhci,id=xm -device usb-tablet,bus=xm.0 -qmp "unix:$d/qmp,server=on,wait=off" \

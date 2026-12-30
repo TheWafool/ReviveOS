@@ -12,14 +12,16 @@ in
   tools = map path [
     # File systems of other PCs, and getting files back
     p.ntfs3g p.e2fsprogs.bin p.xfsprogs.bin p.exfatprogs p.f2fs-tools p.cryptsetup.bin p.lvm2.bin p.apfs-fuse
-    p.testdisk p.ddrescue p.smartmontools p.nvme-cli p.gptfdisk p.parted
+    p.testdisk p.ddrescue p.smartmontools p.nvme-cli p.gptfdisk p.parted p.efibootmgr p.dosfstools
     # Windows
-    p.chntpw p.hivex p.wimlib
+    p.chntpw p.hivex p.wimlib p.pev p.xxd p.attr p.perl
     # Everything else
     p.mc p.coreutils p.gnugrep p.gnused p.gawk p.findutils p.gnutar p.gzip p.xz.bin p.zstd.bin p.rsync p.curl.bin p.cacert p.git p.ripgrep
-    p.pciutils p.usbutils p.dmidecode p.file p.less p.openssh
+    p.pciutils p.usbutils p.dmidecode p.file p.less p.openssh p.procps p.util-linux.bin p.bashInteractive
   ];
-  ai = map path [ p.claude-code p.codex ];
-  ventoy = path p.ventoy;
+  ventoy = path p.ventoy.src;
+  glibc = path p.glibc;
+  grub = path p.grub2;
+  cacert = path p.cacert;
   memtest = path p.memtest86plus;
 }

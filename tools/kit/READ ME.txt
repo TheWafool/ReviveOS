@@ -1,0 +1,20 @@
+ReviveOS repair kit
+
+START A PC FROM IT
+  Plug it in, turn the PC on and press its boot menu key (F12 on Dell and Lenovo, F9 on HP,
+  F8 or F11 on many others, Option on an Intel Mac). Choose this USB stick.
+  ReviveOS installs itself (Home or Server) and repairs this PC, Windows or Linux.
+  Every ISO you copy onto this stick shows up in the same menu.
+  With Secure Boot on, a blue screen asks once: Enroll key from disk, VTOYEFI, ENROLL_THIS_KEY.
+
+STORE FILES
+  It is a normal USB drive. Put them anywhere except in "revive-kit" and "ventoy".
+
+CLAUDE CODE
+  In the ReviveOS menu: AI helper. On a PC that runs already: "Claude on Linux" or
+  "Claude on Windows". You log in once with your own account. The login is kept on this
+  stick, encrypted with a password you choose, and never on the PC.
+
+MADE WITH
+  Ventoy (ventoy.net, GPL-3.0), BCD-SYS (Joseph P. Zeller, GPL-3.0), Memtest86+ (GPL-2.0) and
+  programs from Nixpkgs. Claude Code is Anthropic's, under its own terms.

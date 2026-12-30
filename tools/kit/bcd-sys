@@ -1,0 +1,6 @@
+#!/bin/bash
+# Rebuilds Windows' boot files. The script by Joseph P. Zeller wants to write next to itself.
+d=/run/bcd-sys; rm -rf $d; mkdir -p $d; cp -r /run/kit/bcd-sys/. $d; chmod -R u+w $d; cd $d
+# Only used for old BIOS starts, which this is not.
+command -v fatattr >/dev/null || { mkdir -p $d/bin; printf '#!/bin/bash\n' > $d/bin/fatattr; chmod +x $d/bin/fatattr; PATH=$PATH:$d/bin; }
+exec bash ./bcd-sys.sh "$@"
