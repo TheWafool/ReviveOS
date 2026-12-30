@@ -1,0 +1,36 @@
+# Packages the installer offers. The names are those of `pkg search`.
+# = Group | what it is for
+# + package | what it does        (ticked at first)
+# - package | what it does        (not ticked at first)
+
+= Friendly terminal | Suggestions as you type, colors and a clean prompt
++ fish | The command line itself. Without it you get plain Bash
++ eza | Lists files with colors and icons
++ bat | Shows files with colors and line numbers
++ fzf | Finds anything as you type
++ fastfetch | Shows your PC's details at login
+
+= Everyday tools | Small helpers most people end up needing
++ btop | Shows what uses the processor and memory
++ ripgrep | Searches inside files, very fast
++ fd | Finds files by name
++ _7zz | Opens and makes 7z, zip, rar and other archives
++ unzip | Opens zip files
++ tealdeer | Short examples for commands: tldr tar
++ ncdu | Shows what fills up a disk
+
+= Developer tools | For writing programs
+- git | Keeps the history of your code
+- gh | GitHub from the terminal
+- gcc | C and C++ compiler
+- gnumake | Builds projects that have a Makefile
+- python3 | Python
+- nodejs | JavaScript
+- rustup | Rust
+- neovim | Text editor for the terminal
+- claude-code | Coding helper by Anthropic. Closed source, needs an account
+
+= Sound and video | For the terminal. Players come with the desktop
+- ffmpeg | Converts sound and video
+- yt-dlp | Downloads video and sound from websites
+- cmus | Music player

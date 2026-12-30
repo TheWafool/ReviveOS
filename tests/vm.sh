@@ -72,7 +72,7 @@ def until(words, limit, poke=False):
     print(buf.decode(errors="replace")[-1500:]); raise SystemExit(f"never saw {words}")
 until([b"login: "], 60, True); s.sendall(sys.argv[2].encode() + b"\r")
 until([b"assword"], 10); s.sendall(sys.argv[3].encode() + b"\r")
-until([b"$ "], 15); s.sendall(b"sudo -i\r")
+until([b"$ ", b"> "], 20); s.sendall(b"sudo -i\r")
 until([b"password for"], 10); s.sendall(sys.argv[3].encode() + b"\r")
 until([b"# "], 10); print("logged in")
 P

@@ -7,7 +7,7 @@ use crate::disks::{self, Installed};
 use crate::store::{self, Store, write_atomic};
 use crate::ui::{self, size};
 use crate::version::{System, Version, now, relink};
-use crate::{etc, net, pkg, repair, setup, sys};
+use crate::{etc, net, pkg, repair, say, setup, sys};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -552,16 +552,16 @@ fn find_and_fix(
 ) -> Result<Vec<String>> {
     let root = sys.root.as_path();
     let mut done = Vec::new();
-    println!("Checking free space...");
+    say!("Checking free space...");
     make_room(sys, root, &mut done)?;
-    println!("Checking packages...");
+    say!("Checking packages...");
     fix_packages(sys, &mut done)?;
     // From here on, programs of the installed system itself are used.
     let _inner = enter()?;
-    println!("Checking accounts, drives and settings...");
+    say!("Checking accounts, drives and settings...");
     fix_vital_files(root, id, &mut done)?;
     let edited = etc::sync(root)?;
-    println!("Reading the log of the last start...");
+    say!("Reading the log of the last start...");
     let log = log_of(root);
     for h in hardware(&log, root) {
         ui::warn(h);
@@ -600,7 +600,7 @@ fn find_and_fix(
         }
     }
     if !unexplained.is_empty() {
-        println!(
+        say!(
             "  Not started last time, cause unknown so far: {}",
             unexplained.join(", ")
         );
@@ -753,7 +753,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
     ui::title("Repair");
     let mut changes = Vec::new();
     if disks::systems().is_empty() {
-        println!("ReviveOS cannot be opened. Looking at the disk itself...");
+        say!("ReviveOS cannot be opened. Looking at the disk itself...");
         changes = revive_disk()?;
         for c in &changes {
             ui::good(c);
@@ -766,7 +766,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
     let mut state = read_state(&root).unwrap_or_default();
     let why = read(&root.join(FAILED));
     if let Some(l) = why.lines().next() {
-        println!("Last start: {l}");
+        say!("Last start: {l}");
     }
     repair::repair_boot_partition(&mut i)?;
     let id = i.id.clone();
@@ -776,7 +776,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
         .or(i.boot_id.clone())
         .unwrap_or_default();
     if state.step == 0 {
-        println!("\nStep 1 of 3: find the cause.");
+        say!("\nStep 1 of 3: find the cause.");
         let found = find_and_fix(&i.sys, Some((&id, &boot_id)), || enter(&i))?;
         for c in &found {
             ui::good(c);
@@ -784,7 +784,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
         changes.extend(found);
         state.step = 1;
         if changes.is_empty() {
-            println!("Nothing wrong was found.");
+            say!("Nothing wrong was found.");
             if !alone && why.is_empty() {
                 ui::good("Boot files are rebuilt to be sure.");
             }
@@ -793,7 +793,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
     // Nothing found although it failed, or the last step was not enough: go further.
     let failed = !why.is_empty();
     if changes.is_empty() && state.step == 1 && failed {
-        println!("\nStep 2 of 3: start without your own system settings.");
+        say!("\nStep 2 of 3: start without your own system settings.");
         let _inner = enter(&i)?;
         changes = set_all_aside(&root)?;
         for c in &changes {
@@ -807,7 +807,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
         root_uuid: id,
     };
     if changes.is_empty() && state.step == 2 {
-        println!("\nStep 3 of 3: go back to an earlier version of the system.");
+        say!("\nStep 3 of 3: go back to an earlier version of the system.");
         state.step = 3;
         if let Some(v) = earlier(&i.sys)? {
             pkg::undo_to(&i.sys, &v, Some(&boot))?;
@@ -821,7 +821,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
             "Revive tried everything it can do by itself. Your files are safe on the disk.\n     Next: Ask for help, or Get my files and then Install ReviveOS again"
         );
     }
-    println!("\nRebuilding the boot files...");
+    say!("\nRebuilding the boot files...");
     repair::rebuild_boot(&i.sys, &boot)?;
     state.changes.extend(changes);
     write_atomic(&root.join(STATE), &serde_json::to_vec_pretty(&state)?)?;
@@ -830,7 +830,7 @@ pub fn from_rescue(alone: bool) -> Result<()> {
     store::sync(&root)?;
     boot::start_disk_next();
     drop(i);
-    println!();
+    say!();
     if ui::countdown(
         "Restarting to see if it works. Revive comes back by itself if not.",
         10,

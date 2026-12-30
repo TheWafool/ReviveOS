@@ -323,6 +323,14 @@ fn make_iso(base: &str, catalog: &str, tool: &str, out: &str) -> Result<()> {
     for d in ["posix", "right"] {
         revive::store::remove(&root.join("share/zoneinfo").join(d))?;
     }
+    run(
+        "cp",
+        &[
+            "-r",
+            &out.join("keymaps").to_string_lossy(),
+            &root.join("share/keymaps").to_string_lossy(),
+        ],
+    )?;
     let efi = Path::new(text(&r["stub"])?).join("lib/systemd/boot/efi");
     fs::create_dir_all(root.join("revive"))?;
     fs::copy(catalog, root.join("revive/catalog.zst"))?;

@@ -5,7 +5,7 @@ use crate::catalog::{self, Catalog, Package};
 use crate::store::{self, Store};
 use crate::ui::{self, size};
 use crate::version::{App, System, Version, now};
-use crate::{activate, closed, config, sys};
+use crate::{activate, closed, config, say, sys};
 use anyhow::{Context, Result, bail, ensure};
 use std::fs::{self, File};
 use std::os::fd::AsRawFd;
@@ -44,7 +44,7 @@ pub fn main(args: &[String]) -> Result<()> {
         .cloned()
         .collect();
     let Some((command, rest)) = words.split_first() else {
-        println!("{HELP}");
+        say!("{HELP}");
         return Ok(());
     };
     let sys = System::new("/");
@@ -55,7 +55,7 @@ pub fn main(args: &[String]) -> Result<()> {
         "history" => return history(&sys),
         "install" | "i" | "add" | "remove" | "rm" | "update" | "up" | "undo" | "clean" => {}
         "help" => {
-            println!("{HELP}");
+            say!("{HELP}");
             return Ok(());
         }
         other => bail!("unknown command {other}. Run `pkg help` to see them all."),
@@ -148,7 +148,7 @@ fn next(sys: &System, from: &Version, reason: String) -> Result<Version> {
     })
 }
 
-fn to_apps(store: &mut Store, catalog: &Catalog, packages: Vec<Package>) -> Result<Vec<App>> {
+pub fn to_apps(store: &mut Store, catalog: &Catalog, packages: Vec<Package>) -> Result<Vec<App>> {
     let open: Vec<String> = packages
         .iter()
         .filter(|p| !p.closed)
@@ -185,7 +185,7 @@ fn install(sys: &System, names: &[String], yes: bool) -> Result<()> {
     names.retain(|n| {
         let have = cur.apps.iter().any(|a| a.name == *n);
         if have {
-            println!("{n} is already installed.");
+            say!("{n} is already installed.");
         }
         !have
     });
@@ -206,9 +206,9 @@ fn install(sys: &System, names: &[String], yes: bool) -> Result<()> {
         } else {
             ""
         };
-        println!("  {} {}{note}", p.name, p.version);
+        say!("  {} {}{note}", p.name, p.version);
     }
-    println!("Download {}, up to {} on disk.", size(down), size(disk));
+    say!("Download {}, up to {} on disk.", size(down), size(disk));
     if !yes && down > 300_000_000 && !ui::confirm("Install?")? {
         return Ok(());
     }
@@ -273,7 +273,7 @@ fn update(sys: &System, yes: bool) -> Result<()> {
             .iter()
             .find(|a| a.name == p.name && a.version != p.version)
         {
-            println!("  {} {} -> {}", p.name, old.version, p.version);
+            say!("  {} {} -> {}", p.name, old.version, p.version);
         }
     }
     let new_base = head.base != cur.base;
@@ -285,7 +285,7 @@ fn update(sys: &System, yes: bool) -> Result<()> {
             .flat_map(|p| p.paths.clone()),
     );
     let (down, disk) = store.cost(&want)?;
-    println!(
+    say!(
         "Update from {}{}. Download {}, up to {} on disk.",
         head.date,
         if new_base {
@@ -355,7 +355,7 @@ pub fn firmware(sys: &System, store: &mut Store, v: &Version) -> Result<()> {
     if !wanted {
         return Ok(());
     }
-    println!("Your hardware needs firmware files.");
+    say!("Your hardware needs firmware files.");
     store.fetch(std::slice::from_ref(&v.base.firmware))?;
     let new = sys.root.join("nix/revive/firmware.new");
     store::remove(&new)?;
@@ -407,9 +407,11 @@ fn undo(sys: &System, to: Option<u32>, yes: bool) -> Result<()> {
             .find(|v| v.number < cur.number)
             .context("there is nothing to undo")?,
     };
-    println!(
+    say!(
         "Going back from: {}\n             to: version {} ({})",
-        cur.reason, target.number, target.reason
+        cur.reason,
+        target.number,
+        target.reason
     );
     if !yes && !ui::confirm("Go back?")? {
         return Ok(());
@@ -439,7 +441,7 @@ fn search(sys: &System, words: &str) -> Result<()> {
     let cur = sys.current()?;
     let hits = Catalog::load(&sys.root, cur.catalog)?.search(words, 20)?;
     if hits.is_empty() {
-        println!("Nothing found for {words}.");
+        say!("Nothing found for {words}.");
     }
     for p in hits {
         let have = if cur.apps.iter().any(|a| a.name == p.name) {
@@ -447,7 +449,7 @@ fn search(sys: &System, words: &str) -> Result<()> {
         } else {
             ""
         };
-        println!("{} {}{have}\n    {}", p.name, p.version, p.about);
+        say!("{} {}{have}\n    {}", p.name, p.version, p.about);
     }
     Ok(())
 }
@@ -455,15 +457,15 @@ fn search(sys: &System, words: &str) -> Result<()> {
 fn info(sys: &System, names: &[String]) -> Result<()> {
     let cur = sys.current()?;
     for p in Catalog::load(&sys.root, cur.catalog)?.find(names)? {
-        println!("{} {}\n  {}", p.name, p.version, p.about);
+        say!("{} {}\n  {}", p.name, p.version, p.about);
         if let Some(m) = &p.program {
-            println!("  Start it with: {m}");
+            say!("  Start it with: {m}");
         }
         if p.closed {
-            println!("  Closed source: assembled on this PC from the maker's download.");
+            say!("  Closed source: assembled on this PC from the maker's download.");
         } else {
             let (down, disk) = Store::open(&sys.root)?.cost(&p.paths)?;
-            println!("  Download {}, up to {} on disk.", size(down), size(disk));
+            say!("  Download {}, up to {} on disk.", size(down), size(disk));
         }
     }
     Ok(())
@@ -472,10 +474,10 @@ fn info(sys: &System, names: &[String]) -> Result<()> {
 fn list(sys: &System) -> Result<()> {
     let cur = sys.current()?;
     if cur.apps.is_empty() {
-        println!("You have not installed anything yet. Try `pkg search`.");
+        say!("You have not installed anything yet. Try `pkg search`.");
     }
     for a in cur.apps {
-        println!("{} {}", a.name, a.version);
+        say!("{} {}", a.name, a.version);
     }
     Ok(())
 }
@@ -501,7 +503,7 @@ fn history(sys: &System) -> Result<()> {
     let cur = sys.current()?.number;
     for v in sys.list()? {
         let mark = if v.number == cur { "*" } else { " " };
-        println!(
+        say!(
             "{mark} {:>4}  {} UTC  {}",
             v.number,
             date(v.created),

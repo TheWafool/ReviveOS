@@ -1,6 +1,6 @@
 //! Getting online from the rescue system.
 
-use crate::{store, sys, ui};
+use crate::{say, store, sys, ui};
 use anyhow::{Context, Result, bail, ensure};
 use std::fs;
 use std::net::{TcpStream, ToSocketAddrs};
@@ -12,9 +12,15 @@ const WIFI_CONF: &str = "/run/wifi.conf";
 const WIFI_PID: &str = "/run/wifi.pid";
 
 pub fn online() -> bool {
-    (HOST, 443).to_socket_addrs().is_ok_and(|mut a| {
-        a.any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)).is_ok())
-    })
+    let Ok(found) = (HOST, 443).to_socket_addrs() else {
+        return false;
+    };
+    // The old kind of address first: many networks hand out the new kind (IPv6) without
+    // it working, and each of those would take the full time limit.
+    let mut all: Vec<_> = found.collect();
+    all.sort_by_key(|a| a.is_ipv6());
+    all.iter()
+        .any(|a| TcpStream::connect_timeout(a, Duration::from_secs(3)).is_ok())
 }
 
 /// Encrypted connections fail when the clock is far off, as it is with an empty
@@ -64,17 +70,16 @@ fn web_date(s: &str) -> Option<u64> {
 /// Waits a moment for a cable connection, then offers Wi-Fi.
 pub fn need_internet() -> Result<()> {
     let begin = Instant::now();
-    print!("Looking for an internet connection... ");
-    std::io::Write::flush(&mut std::io::stdout())?;
+    say!("Looking for an internet connection...");
     while begin.elapsed() < Duration::from_secs(15) {
         if online() {
-            println!("connected.");
+            say!("Connected to the internet.");
             fix_clock();
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    println!("none yet.");
+    say!("No connection yet.");
     ensure!(
         !wifi_cards().is_empty(),
         "no internet. Plug in a network cable, or use your phone's USB tethering, and try again"
@@ -156,7 +161,7 @@ fn wifi_installed() -> Result<()> {
     let _ = sys::run("nmcli", &["radio", "wifi", "on"]);
     let mut fresh = false;
     loop {
-        println!("Searching for Wi-Fi networks...");
+        say!("Searching for Wi-Fi networks...");
         let list = sys::run(
             "nmcli",
             &[
@@ -216,7 +221,7 @@ fn wifi_installed() -> Result<()> {
         } else {
             String::new()
         };
-        println!("Connecting...");
+        say!("Connecting...");
         match sys::feed(
             "nmcli",
             &["-w", "40", "--ask", "device", "wifi", "connect", name],
@@ -319,7 +324,7 @@ pub fn use_saved(root: &Path) {
     if known.is_empty() {
         return;
     }
-    println!("Connecting to your saved Wi-Fi...");
+    say!("Connecting to your saved Wi-Fi...");
     conf += &known.concat();
     if start_wifi(&card, &conf).is_err() {
         return;
@@ -344,7 +349,7 @@ fn wifi_rescue() -> Result<()> {
     };
     start(base)?;
     loop {
-        println!("Searching for Wi-Fi networks...");
+        say!("Searching for Wi-Fi networks...");
         // Slow cards need a while, so this waits for networks and not for a fixed time.
         let begin = Instant::now();
         let mut found = 0;
@@ -411,7 +416,7 @@ fn wifi_rescue() -> Result<()> {
         start(&format!(
             "{base}network={{\nssid={hex}\nscan_ssid=1\n{secret}}}\n"
         ))?;
-        println!("Connecting...");
+        say!("Connecting...");
         let begin = Instant::now();
         let mut joined = None;
         let problem = loop {

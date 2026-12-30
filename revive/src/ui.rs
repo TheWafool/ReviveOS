@@ -1,9 +1,10 @@
-//! Plain terminal screens: menus, questions and a progress line.
+//! Menus, questions and progress. Inside Revive's window when it is open (see `window`),
+//! otherwise as plain lines in the terminal.
 
+use crate::window::{self, Button};
 use anyhow::{Result, bail};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::style::Stylize;
-use crossterm::{cursor, execute, queue, terminal};
+use crossterm::terminal;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -69,6 +70,9 @@ impl Progress {
             size(self.total),
             size(speed as u64)
         );
+        if window::bar(Some((&text, share))) {
+            return;
+        }
         if self.tty {
             let filled = (share * 20.0) as usize;
             let bar = format!("{}{}", "#".repeat(filled), "-".repeat(20 - filled));
@@ -80,29 +84,57 @@ impl Progress {
 
     pub fn finish(&self) {
         self.draw(self.total);
+        if window::bar(None) {
+            return;
+        }
         if self.tty {
             eprintln!();
         }
     }
 }
 
+/// Prints a line, like `println!`, but inside the window when it is open.
+#[macro_export]
+macro_rules! say {
+    () => { $crate::ui::say("") };
+    ($($t:tt)*) => { $crate::ui::say(&format!($($t)*)) };
+}
+
+pub fn say(text: &str) {
+    if !window::say(text, None) {
+        println!("{text}");
+    }
+}
+
 pub fn title(text: &str) {
-    println!("\n{}\n", format!("== {text} ==").cyan().bold());
+    if !window::page(text, "") {
+        println!("\n{}\n", format!("== {text} ==").cyan().bold());
+    }
 }
 
 pub fn good(text: &str) {
-    println!("{} {text}", "ok".green().bold());
+    if !window::say(text, Some(window::Mark::Good)) {
+        println!("{} {text}", "ok".green().bold());
+    }
 }
 
 pub fn warn(text: &str) {
-    println!("{} {text}", "!!".yellow().bold());
+    if !window::say(text, Some(window::Mark::Warn)) {
+        println!("{} {text}", "!!".yellow().bold());
+    }
 }
 
 pub fn bad(text: &str) {
-    println!("{} {text}", "xx".red().bold());
+    if !window::say(text, Some(window::Mark::Bad)) {
+        println!("{} {text}", "xx".red().bold());
+    }
 }
 
+/// Asks for one line. In the window, Esc cancels with an error.
 pub fn ask(question: &str, default: &str) -> Result<String> {
+    if window::is_open() {
+        return window::ask(question.trim(), default, false);
+    }
     if default.is_empty() {
         print!("{question}: ");
     } else {
@@ -119,6 +151,10 @@ pub fn ask(question: &str, default: &str) -> Result<String> {
 
 /// Yes or no. Enter alone always means no, so nothing risky happens by accident.
 pub fn confirm(question: &str) -> Result<bool> {
+    if window::is_open() {
+        let b = [Button::new("No"), Button::new("Yes")];
+        return Ok(window::buttons(question.trim(), &b, None)? == Some(1));
+    }
     let a = ask(&format!("{question} (y/N)"), "")?;
     Ok(matches!(a.to_lowercase().as_str(), "y" | "yes"))
 }
@@ -127,11 +163,14 @@ pub fn confirm(question: &str) -> Result<bool> {
 /// terminal itself can send other events right after a start.
 pub fn countdown(text: &str, seconds: u64) -> Result<bool> {
     use crossterm::event::{Event, KeyCode, poll, read};
-    use std::time::{Duration, Instant};
+    if window::is_open() {
+        let b = [Button::new("Continue now"), Button::new("Stop")];
+        return Ok(window::buttons(text.trim(), &b, Some((seconds, 0)))? == Some(0));
+    }
     println!("{text}");
     let tty = io::stdin().is_terminal();
     if tty {
-        crossterm::terminal::enable_raw_mode()?;
+        terminal::enable_raw_mode()?;
     }
     let begin = Instant::now();
     let mut go = true;
@@ -149,142 +188,71 @@ pub fn countdown(text: &str, seconds: u64) -> Result<bool> {
         }
     }
     if tty {
-        crossterm::terminal::disable_raw_mode()?;
+        terminal::disable_raw_mode()?;
     }
     println!("\r{}\x1b[K", if go { "" } else { "  Stopped." });
     Ok(go)
 }
 
-pub fn pause() -> Result<()> {
-    if io::stdin().is_terminal() {
-        ask("\nPress Enter to go back", "")?;
-    }
-    Ok(())
-}
-
-struct Raw;
-
-impl Raw {
-    fn new() -> Result<Self> {
-        terminal::enable_raw_mode()?;
-        execute!(io::stdout(), cursor::Hide)?;
-        Ok(Self)
-    }
-}
-
-impl Drop for Raw {
-    fn drop(&mut self) {
-        let _ = terminal::disable_raw_mode();
-        let _ = execute!(io::stdout(), cursor::Show);
-    }
-}
-
 pub fn password(question: &str) -> Result<String> {
+    if window::is_open() {
+        return window::ask(question, "", true);
+    }
     if !io::stdin().is_terminal() {
         return ask(question, "");
     }
     print!("{question}: ");
     io::stdout().flush()?;
-    let mut text = String::new();
-    {
-        let _raw = Raw::new()?;
-        loop {
-            let Event::Key(k) = event::read()? else {
-                continue;
-            };
-            if k.kind == KeyEventKind::Release {
-                continue;
-            }
-            match k.code {
-                KeyCode::Enter => break,
-                KeyCode::Backspace => {
-                    text.pop();
-                }
-                KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => {
-                    bail!("cancelled")
-                }
-                KeyCode::Char(c) => text.push(c),
-                _ => {}
-            }
-        }
-    }
+    let hidden = Hidden::new()?;
+    let mut line = String::new();
+    let n = io::stdin().lock().read_line(&mut line);
+    drop(hidden);
     println!();
-    Ok(text)
+    if n? == 0 {
+        bail!("no answer: input was closed");
+    }
+    Ok(line.trim_end_matches(['\n', '\r']).to_owned())
 }
 
-/// Lets the user pick a line. `None` means they pressed Escape or q.
-/// Without a real terminal it falls back to numbered answers.
+/// Typed characters do not appear until this goes away.
+struct Hidden(libc::termios);
+
+impl Hidden {
+    fn new() -> Result<Self> {
+        // SAFETY: termios is plain data and the calls only read and write it.
+        unsafe {
+            let mut t: libc::termios = std::mem::zeroed();
+            if libc::tcgetattr(0, &mut t) != 0 {
+                bail!("this terminal cannot hide a password");
+            }
+            let old = Self(t);
+            t.c_lflag &= !libc::ECHO;
+            libc::tcsetattr(0, libc::TCSAFLUSH, &t);
+            Ok(old)
+        }
+    }
+}
+
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        // SAFETY: puts back the settings read above.
+        unsafe { libc::tcsetattr(0, libc::TCSAFLUSH, &self.0) };
+    }
+}
+
+/// Lets the user pick a line. `None` means they went back.
+/// Outside the window it asks for a number.
 pub fn menu(heading: &str, items: &[(String, String)]) -> Result<Option<usize>> {
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        println!("{heading}");
-        for (i, (name, about)) in items.iter().enumerate() {
-            println!("  {}. {name}  {about}", i + 1);
-        }
-        let n = ask("Number", "")?;
-        return Ok(n
-            .parse()
-            .ok()
-            .filter(|n| (1..=items.len()).contains(n))
-            .map(|n: usize| n - 1));
+    if window::is_open() {
+        return window::list(heading, items, 0);
     }
-    let wide = items.iter().map(|i| i.0.chars().count()).max().unwrap_or(0);
-    let (cols, rows) = terminal::size().unwrap_or((80, 24));
-    let page = items.len().min(usize::from(rows.saturating_sub(6)).max(3));
-    let mut out = io::stdout();
-    println!("{}\n", heading.bold());
-    let _raw = Raw::new()?;
-    let (mut at, mut top) = (0usize, 0usize);
-    let mut first = true;
-    loop {
-        top = top.min(at).max((at + 1).saturating_sub(page));
-        if !first {
-            queue!(out, cursor::MoveUp(page as u16 + 1))?;
-        }
-        first = false;
-        for (i, (name, about)) in items.iter().enumerate().skip(top).take(page) {
-            let pad = " ".repeat(wide - name.chars().count());
-            let line: String =
-                format!(" {} {name}{pad}   {about}", if i == at { ">" } else { " " })
-                    .chars()
-                    .take(usize::from(cols).saturating_sub(1))
-                    .collect();
-            queue!(out, terminal::Clear(terminal::ClearType::CurrentLine))?;
-            if i == at {
-                write!(out, "{}\r\n", line.black().on_cyan())?;
-            } else {
-                write!(out, "{line}\r\n")?;
-            }
-        }
-        queue!(out, terminal::Clear(terminal::ClearType::CurrentLine))?;
-        write!(
-            out,
-            "{}\r\n",
-            "Arrows to move, Enter to choose, Esc to go back".dark_grey()
-        )?;
-        out.flush()?;
-        let Event::Key(k) = event::read()? else {
-            continue;
-        };
-        if k.kind == KeyEventKind::Release {
-            continue;
-        }
-        match k.code {
-            KeyCode::Up | KeyCode::Char('k') => at = at.checked_sub(1).unwrap_or(items.len() - 1),
-            KeyCode::Down | KeyCode::Char('j') => at = (at + 1) % items.len(),
-            KeyCode::PageUp => at = at.saturating_sub(page),
-            KeyCode::PageDown => at = (at + page).min(items.len() - 1),
-            KeyCode::Home => at = 0,
-            KeyCode::End => at = items.len() - 1,
-            KeyCode::Enter => return Ok(Some(at)),
-            KeyCode::Esc | KeyCode::Char('q') => return Ok(None),
-            KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return Ok(None),
-            KeyCode::Char(c) if c.is_ascii_digit() => {
-                let n = c as usize - '0' as usize;
-                if (1..=items.len()).contains(&n) {
-                    at = n - 1;
-                }
-            }
-            _ => {}
-        }
+    println!("{heading}");
+    for (i, (name, about)) in items.iter().enumerate() {
+        println!("  {}. {name}  {about}", i + 1);
     }
+    let n = ask("Number", "")?;
+    Ok(n.parse()
+        .ok()
+        .filter(|n| (1..=items.len()).contains(n))
+        .map(|n: usize| n - 1))
 }

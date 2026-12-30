@@ -5,7 +5,7 @@ use crate::disks::{self, Installed};
 use crate::store::{self, Store};
 use crate::ui::{self, size};
 use crate::version::{System, Version};
-use crate::{activate, ai, etc, net, pkg, setup, sys};
+use crate::{activate, ai, etc, net, pkg, say, setup, sys, window};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::HashSet;
 use std::fs;
@@ -20,6 +20,20 @@ pub fn in_rescue() -> bool {
 
 type Action = fn() -> Result<()>;
 
+struct Entry {
+    name: &'static str,
+    about: &'static str,
+    action: Action,
+}
+
+const fn entry(name: &'static str, about: &'static str, action: Action) -> Entry {
+    Entry {
+        name,
+        about,
+        action,
+    }
+}
+
 /// `auto`: this is the main screen of the rescue system, which repairs by itself if the PC
 /// came here because it could not start.
 pub fn menu(auto: bool) -> Result<()> {
@@ -28,80 +42,147 @@ pub fn menu(auto: bool) -> Result<()> {
         let e = Command::new("sudo").arg("revive").exec();
         bail!("this needs administrator rights: {e}");
     }
-    if auto && crate::auto::needed() {
-        println!("\n  ReviveOS did not start, so Revive is here to repair it.\n");
-        if ui::countdown("Starting the repair.", 10)?
+    // Looks at the disks while the logo still moves.
+    let broken = auto && crate::auto::needed();
+    crate::splash::stop(true);
+    let _window = window::open();
+    if broken {
+        window::page(
+            "Repair",
+            "ReviveOS did not start, so Revive is here to repair it.",
+        );
+        if ui::countdown("The repair starts by itself.", 10)?
             && let Err(e) = crate::auto::from_rescue(true)
         {
             ui::bad(&format!("{e:#}"));
-            ui::pause()?;
+            back()?;
         }
     }
-    let mut items: Vec<(&str, &str, Action)> = Vec::new();
-    items.push((
-        "Repair",
-        "find out what is wrong and fix it",
+    let mut items = vec![entry(
+        "Repair this PC",
+        "Finds out what is wrong, and fixes it",
         crate::auto::main,
-    ));
+    )];
     if rescue {
-        items.push(("Install ReviveOS", "on this PC, over the internet", || {
-            setup::main(&[])
-        }));
-    }
-    items.push(("Fix boot", "rebuild everything needed to start", fix_boot));
-    items.push(("Undo", "go back to an earlier version of the system", undo));
-    items.push((
-        "Check",
-        "find and fix damaged packages, settings and disk errors",
-        check,
-    ));
-    if rescue {
-        items.push((
+        items.push(entry(
+            "Install ReviveOS",
+            "Next to what is there, or on a whole disk",
+            || setup::main(&[]),
+        ));
+        items.push(entry(
             "Get my files",
-            "copy your files to another drive",
+            "Copies them to another drive",
             rescue_files,
         ));
     }
-    items.push(("Wi-Fi", "connect to a wireless network", net::wifi));
-    items.push((
-        "Ask for help",
-        "a small AI helper, for what the rest cannot fix",
-        ai::main,
+    items.push(entry("Wi-Fi", "Connects to a wireless network", net::wifi));
+    items.push(entry(
+        "More tools",
+        "Undo, check, boot files, AI help, terminal",
+        more,
     ));
-    items.push(("Terminal", "type commands yourself", terminal));
-    if !rescue {
-        items.push((
+    items.push(entry("Restart or shut down", "", power));
+    let title = "What do you want to do?";
+    while choose(
+        title,
+        concat!("ReviveOS ", env!("CARGO_PKG_VERSION")),
+        &items,
+    )? || rescue
+    {}
+    Ok(())
+}
+
+/// Shows a menu and runs what is chosen. Returns false if the user went back.
+fn choose(title: &str, about: &str, items: &[Entry]) -> Result<bool> {
+    if !window::page(title, about) {
+        say!("\n{title}   {about}\n");
+    }
+    let shown: Vec<(String, String)> = items
+        .iter()
+        .map(|i| (i.name.into(), i.about.into()))
+        .collect();
+    let Some(i) = ui::menu("", &shown)? else {
+        return Ok(false);
+    };
+    window::page(items[i].name, items[i].about);
+    match (items[i].action)() {
+        Ok(()) => {}
+        Err(e) if e.is::<window::Cancelled>() => return Ok(true),
+        Err(e) => ui::bad(&format!("{e:#}")),
+    }
+    // Nothing to read, nothing to wait for.
+    if window::has_news() {
+        back()?;
+    }
+    Ok(true)
+}
+
+fn back() -> Result<()> {
+    if window::is_open() {
+        window::buttons("", &[window::Button::new("Back")], None)?;
+    }
+    Ok(())
+}
+
+fn more() -> Result<()> {
+    let mut items = vec![
+        entry(
+            "Undo",
+            "Goes back to an earlier version of the system",
+            undo,
+        ),
+        entry(
+            "Check",
+            "Finds and fixes damaged packages, settings and disk errors",
+            check,
+        ),
+        entry("Fix boot", "Rebuilds everything needed to start", fix_boot),
+        entry(
+            "Ask for help",
+            "A small AI helper, for what the rest cannot fix",
+            ai::main,
+        ),
+        entry("Terminal", "Type commands yourself", terminal),
+    ];
+    if !in_rescue() {
+        items.push(entry(
             "Restart into Revive",
-            "the full rescue system",
+            "The full rescue system",
             restart_rescue,
         ));
     }
-    items.push(("Restart", "", || sys::reboot(false)));
-    items.push(("Shut down", "", || sys::reboot(true)));
-    loop {
-        print!("\x1b[2J\x1b[H");
-        println!(
-            "\x1b[1;36m  R E V I V E\x1b[0m   ReviveOS {}\n",
-            env!("CARGO_PKG_VERSION")
-        );
-        let shown: Vec<(String, String)> = items.iter().map(|i| (i.0.into(), i.1.into())).collect();
-        let Some(i) = ui::menu("What do you want to do?", &shown)? else {
-            if rescue {
-                continue;
-            }
-            return Ok(());
+    while choose("More tools", "", &items)? {}
+    window::page("", "");
+    Ok(())
+}
+
+fn power() -> Result<()> {
+    let b = ["Restart", "Shut down"].map(window::Button::new);
+    if window::is_open() {
+        return match window::buttons("", &b, None)? {
+            Some(0) => leave(false),
+            Some(_) => leave(true),
+            None => Ok(()),
         };
-        println!();
-        if let Err(e) = items[i].2() {
-            ui::bad(&format!("{e:#}"));
-        }
-        ui::pause()?;
     }
+    leave(ui::confirm("Shut down instead of restarting?")?)
+}
+
+fn leave(off: bool) -> Result<()> {
+    window::page(if off { "Shutting down" } else { "Restarting" }, "");
+    if !in_rescue() {
+        let what = if off { "poweroff" } else { "reboot" };
+        sys::run("systemctl", &[what])?;
+        return Ok(());
+    }
+    sys::reboot(off)
 }
 
 pub fn terminal() -> Result<()> {
-    println!("Type exit to come back.");
-    Command::new("bash").arg("-l").status()?;
+    window::outside(|| {
+        println!("Type exit to come back.");
+        Command::new("bash").arg("-l").status()
+    })?;
     Ok(())
 }
 
@@ -143,7 +224,7 @@ fn with_system(need_boot: bool, job: impl Fn(&System, Option<&Boot>) -> Result<(
         return job(&sys, boot.as_ref());
     }
     let mut i = choose_system()?;
-    println!("Found ReviveOS on {}.", i.dev.display());
+    say!("Found ReviveOS on {}.", i.dev.display());
     if need_boot {
         repair_boot_partition(&mut i)?;
     }
@@ -289,7 +370,7 @@ pub fn undo() -> Result<()> {
         all.retain(|v| v.number != cur.number);
         all.reverse();
         ensure!(!all.is_empty(), "there is no earlier version to go back to");
-        println!("Now: version {} ({})\n", cur.number, cur.reason);
+        say!("Now: version {} ({})\n", cur.number, cur.reason);
         let items: Vec<(String, String)> = all
             .iter()
             .map(|v| {
@@ -363,7 +444,7 @@ pub fn check() -> Result<()> {
         }
         ui::warn(&format!("{} damaged or missing packages:", broken.len()));
         for b in broken.iter().take(10) {
-            println!("     {}", &b[33.min(b.len())..]);
+            say!("     {}", &b[33.min(b.len())..]);
         }
         if in_rescue() {
             net::need_internet()?;
@@ -419,7 +500,7 @@ fn rescue_files() -> Result<()> {
     let Some(from) = ui::menu("Copy FROM (it is opened read-only)", &items)? else {
         return Ok(());
     };
-    println!();
+    say!();
     let Some(to) = ui::menu("Copy TO (files are added, nothing is erased)", &items)? else {
         return Ok(());
     };
@@ -448,7 +529,7 @@ fn rescue_files() -> Result<()> {
         .map(|s| src.0.0.join(s))
         .find(|p| p.is_dir())
         .unwrap_or_else(|| src.0.0.clone());
-    println!("Measuring {}...", start.display());
+    say!("Measuring {}...", start.display());
     let total = weigh(&start);
     let free = store::free_space(&dst.0.0)?;
     ensure!(

@@ -122,7 +122,8 @@ impl Catalog {
         Self::open(&file(root, id))
     }
 
-    pub fn find(&self, names: &[String]) -> Result<Vec<Package>> {
+    /// The packages with these names, in the same order. `None` where there is none.
+    pub fn look_up(&self, names: &[String]) -> Result<Vec<Option<Package>>> {
         let mut found: Vec<Option<Package>> = vec![None; names.len()];
         let keys: Vec<String> = names
             .iter()
@@ -134,8 +135,12 @@ impl Catalog {
                 found[i] = Some(serde_json::from_str(&line)?);
             }
         }
+        Ok(found)
+    }
+
+    pub fn find(&self, names: &[String]) -> Result<Vec<Package>> {
         let mut out = Vec::new();
-        for (name, p) in names.iter().zip(found) {
+        for (name, p) in names.iter().zip(self.look_up(names)?) {
             match p {
                 Some(p) => out.push(p),
                 None => {

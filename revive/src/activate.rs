@@ -112,13 +112,41 @@ fn runtime_links(sys: &System, number: u32) -> Result<()> {
     Ok(())
 }
 
+pub const FISH: &str = "/run/current-system/sw/bin/fish";
+
+/// A login shell can go away with its package. Nobody may be locked out by that.
+fn login_shells(root: &Path) -> Result<()> {
+    let path = root.join("etc/passwd");
+    let old = fs::read_to_string(&path).context("reading /etc/passwd")?;
+    let new = working_shells(&old, |s| Path::new(s).exists());
+    if new != old {
+        store::write_atomic(&path, new.as_bytes())?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+    }
+    Ok(())
+}
+
+fn working_shells(passwd: &str, there: impl Fn(&str) -> bool) -> String {
+    passwd
+        .lines()
+        .map(|l| match l.rsplit_once(':') {
+            Some((start, shell))
+                if shell.starts_with("/run/current-system/sw/bin/") && !there(shell) =>
+            {
+                format!("{start}:/bin/bash\n")
+            }
+            _ => format!("{l}\n"),
+        })
+        .collect()
+}
+
 pub fn at_boot(number: u32) -> Result<()> {
     let sys = System::new("/");
     let dir = sys.dir(number);
     relink(&dir, Path::new("/run/current-system"))?;
     relink(&dir, Path::new("/run/booted-system"))?;
     // Each step on its own, so one failure does not skip the rest.
-    let steps: [(&str, Result<()>); 9] = [
+    let steps: [(&str, Result<()>); 10] = [
         ("vital files", crate::auto::heal(Path::new("/"))),
         ("machine id", machine_id(Path::new("/"))),
         ("usual folders", usual_links(Path::new("/"))),
@@ -126,6 +154,7 @@ pub fn at_boot(number: u32) -> Result<()> {
         ("services", runtime_links(&sys, number)),
         ("root programs", root_programs(&sys, number)),
         ("users", users(Path::new("/"))),
+        ("login shells", login_shells(Path::new("/"))),
         ("kernel settings", kernel_settings()),
         ("hardware names", hardware_names()),
     ];
@@ -219,6 +248,7 @@ pub fn live(number: u32) -> Result<()> {
     let sys = System::new("/");
     relink(&sys.dir(number), Path::new("/run/current-system"))?;
     runtime_links(&sys, number)?;
+    login_shells(Path::new("/"))?;
     for f in etc::sync(Path::new("/"))? {
         crate::ui::warn(&format!(
             "/etc/{f} has your changes. The new default is in /etc/{f}.new"

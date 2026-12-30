@@ -2,7 +2,7 @@
 //! model, suggests commands and runs them only as far as the user agrees.
 
 use crate::disks::Installed;
-use crate::{config, net, repair, store, ui};
+use crate::{config, net, repair, say, store, ui};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -307,7 +307,7 @@ fn send(s: &Server, messages: &[Value]) -> Result<Value> {
             429 if wait.unwrap_or(30) <= 120 && tries < 6 => {
                 tries += 1;
                 let n = wait.unwrap_or(30).max(1);
-                println!("  (free limit: waiting {n} seconds)");
+                say!("  (free limit: waiting {n} seconds)");
                 std::thread::sleep(Duration::from_secs(n));
             }
             500..=599 if tries < 3 => {
@@ -391,18 +391,16 @@ pub fn main() -> Result<()> {
         return Ok(());
     };
     let host = s.url.split('/').nth(2).unwrap_or("").to_owned();
-    println!("\nThis helper is an AI model at {host}.");
-    println!(
+    say!("\nThis helper is an AI model at {host}.");
+    say!(
         "It is sent what you type, your disk list, recent system logs and what its commands print."
     );
-    println!(
-        "Known passwords and keys are hidden first, but logs can still hold private details.\n"
-    );
+    say!("Known passwords and keys are hidden first, but logs can still hold private details.\n");
     if !ui::confirm("Use it?")? {
         return Ok(());
     }
     let problem = ui::ask("\nWhat is wrong?", "it does not start properly")?;
-    println!("\nLooking at the system...");
+    say!("\nLooking at the system...");
     let place = if root.is_some() {
         "You are in the rescue system. The installed system is mounted at /target; commands run inside it unless `where` is rescue."
     } else {
@@ -414,14 +412,14 @@ pub fn main() -> Result<()> {
     ];
     let mut steps = 0;
     loop {
-        println!("Thinking...");
+        say!("Thinking...");
         let m = send(&s, &messages)?;
         if let Some(t) = m["content"]
             .as_str()
             .map(str::trim)
             .filter(|t| !t.is_empty())
         {
-            println!("\n{}\n", printable(t));
+            say!("\n{}\n", printable(t));
         }
         let calls = m["tool_calls"].as_array().cloned().unwrap_or_default();
         messages.push(json!({"role": "assistant", "content": m["content"], "tool_calls": if calls.is_empty() { Value::Null } else { json!(calls) }}));
@@ -449,8 +447,8 @@ pub fn main() -> Result<()> {
             } else if steps > MAX_STEPS {
                 "limit reached: stop and tell the user where things stand".to_owned()
             } else {
-                println!("  {}", printable(args["why"].as_str().unwrap_or("")));
-                println!("  \x1b[1m$ {}\x1b[0m", printable(command));
+                say!("  {}", printable(args["why"].as_str().unwrap_or("")));
+                say!("  \x1b[1m$ {}\x1b[0m", printable(command));
                 if only_reads(command) || ui::confirm("  This can change things. Run it?")? {
                     let r = execute(command, inside);
                     for l in printable(&r)
@@ -461,7 +459,7 @@ pub fn main() -> Result<()> {
                         .into_iter()
                         .rev()
                     {
-                        println!("    {l}");
+                        say!("    {l}");
                     }
                     r
                 } else {

@@ -1,0 +1,34 @@
+us | English (United States) | America/New_York
+uk | English (United Kingdom) | Europe/London
+us-acentos | English (international, with accents) | America/New_York
+de-latin1 | German | Europe/Berlin
+de_CH-latin1 | German (Switzerland) | Europe/Zurich
+fr | French | Europe/Paris
+fr_CH-latin1 | French (Switzerland) | Europe/Zurich
+be-latin1 | Belgian | Europe/Brussels
+cf | French (Canada) | America/Toronto
+es | Spanish | Europe/Madrid
+la-latin1 | Spanish (Latin America) | America/Mexico_City
+pt-latin1 | Portuguese | Europe/Lisbon
+br-abnt2 | Portuguese (Brazil) | America/Sao_Paulo
+it | Italian | Europe/Rome
+nl | Dutch | Europe/Amsterdam
+dk-latin1 | Danish | Europe/Copenhagen
+no-latin1 | Norwegian | Europe/Oslo
+sv-latin1 | Swedish | Europe/Stockholm
+fi | Finnish | Europe/Helsinki
+is-latin1 | Icelandic | Atlantic/Reykjavik
+pl | Polish | Europe/Warsaw
+cz-qwertz | Czech | Europe/Prague
+sk-qwertz | Slovak | Europe/Bratislava
+hu | Hungarian | Europe/Budapest
+ro | Romanian | Europe/Bucharest
+croat | Croatian | Europe/Zagreb
+slovene | Slovenian | Europe/Ljubljana
+trq | Turkish | Europe/Istanbul
+et | Estonian | Europe/Tallinn
+lv | Latvian | Europe/Riga
+lt | Lithuanian | Europe/Vilnius
+jp106 | Japanese | Asia/Tokyo
+dvorak | Dvorak | America/New_York
+colemak | Colemak | America/New_York

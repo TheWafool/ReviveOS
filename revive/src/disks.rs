@@ -60,6 +60,76 @@ pub fn disks() -> Vec<Disk> {
         .collect()
 }
 
+/// What is on a disk, in words, such as "Windows". Empty if there is nothing.
+pub fn holds(dev: &str) -> String {
+    let own = Path::new(dev);
+    let name = own.file_name().unwrap_or_default().to_string_lossy();
+    let mut parts: Vec<PathBuf> = block_devices()
+        .into_iter()
+        .filter(|p| {
+            let n = p.file_name().unwrap_or_default().to_string_lossy();
+            Path::new(&format!("/sys/class/block/{name}/{n}/partition")).exists()
+        })
+        .collect();
+    if parts.is_empty() {
+        parts.push(own.to_owned());
+    }
+    let mut found: Vec<&str> = Vec::new();
+    for p in &parts {
+        let mut b = vec![0u8; 0x10048];
+        let Ok(f) = File::open(p) else { continue };
+        if f.read_exact_at(&mut b, 0).is_err() {
+            continue;
+        }
+        let label = attr_line(p, "PARTNAME=");
+        if let Some(k) = kind_of(&b, &label)
+            && !found.contains(&k)
+        {
+            found.push(k);
+        }
+    }
+    if found.is_empty() && parts[0] != own {
+        found.push("other data");
+    }
+    match found.split_last() {
+        Some((last, [])) => (*last).to_owned(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
+fn attr_line(dev: &Path, key: &str) -> String {
+    let name = dev.file_name().unwrap_or_default().to_string_lossy();
+    attr(&name, "uevent")
+        .lines()
+        .find_map(|l| l.strip_prefix(key))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Recognizes a filesystem by its first bytes.
+fn kind_of(b: &[u8], label: &str) -> Option<&'static str> {
+    let at = |o: usize, m: &[u8]| b.get(o..o + m.len()) == Some(m);
+    if at(0x10040, b"_BHRfS_M") {
+        Some(if label == "ReviveOS" {
+            "ReviveOS"
+        } else {
+            "Linux"
+        })
+    } else if at(3, b"NTFS    ") || at(3, b"-FVE-FS-") {
+        Some("Windows files")
+    } else if at(0x438, &[0x53, 0xef]) || at(0, b"XFSB") || at(0, b"LUKS") {
+        Some("Linux")
+    } else if at(3, b"EXFAT   ") {
+        Some("files")
+    } else if at(0x52, b"FAT32") || at(0x36, b"FAT1") {
+        // Start files of a system, which is named by its other partitions.
+        (!label.to_lowercase().contains("efi") && label != "ReviveOS boot").then_some("files")
+    } else {
+        None
+    }
+}
+
 /// The id of a FAT32 filesystem, written like 1A2B-3C4D.
 pub fn fat_id(dev: &Path) -> Option<String> {
     let mut b = [0u8; 512];

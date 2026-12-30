@@ -39,6 +39,6 @@ in
       p.efibootmgr p.wpa_supplicant p.dhcpcd p.nano p.ncurses
     ];
   };
-  tools = map path [ p.xorriso p.squashfsTools p.musl.dev ];
+  tools = map path [ p.kbd p.xorriso p.squashfsTools p.musl.dev ];
   wifiTest = map path [ p.hostapd p.iw p.iproute2 ];
 }

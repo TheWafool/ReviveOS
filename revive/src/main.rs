@@ -1,7 +1,9 @@
 //! One small program for everything ReviveOS does itself: starting the PC, managing
 //! packages, installing and repairing. Its name decides which part runs.
 
-use revive::{activate, ai, auto, boot, init, modules, net, pkg, repair, setup, sys, ui};
+use revive::{
+    activate, ai, auto, boot, init, modules, net, pkg, repair, screen, setup, splash, sys, ui,
+};
 use std::path::Path;
 
 const HELP: &str = "revive: repair and look after this system
@@ -56,6 +58,7 @@ fn main() {
             Some(("boot-ok", _)) => activate::boot_ok(),
             Some(("trial-failed", r)) => {
                 let emergency = r.first().is_some_and(|a| a == "emergency");
+                splash::stop(false);
                 if emergency || boot::on_trial() || auto::pending() {
                     auto::record_failure(if emergency {
                         "the start stopped in emergency mode"
@@ -63,6 +66,14 @@ fn main() {
                         "the start took longer than 5 minutes"
                     });
                     boot::give_up();
+                }
+                Ok(())
+            }
+            Some(("splash-stop", _)) => {
+                splash::stop(false);
+                // The login screen starts with a fresh text screen and its tiny font.
+                if screen::is_console(0) {
+                    screen::readable_font(0);
                 }
                 Ok(())
             }

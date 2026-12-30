@@ -8,15 +8,20 @@ use crate::store::{self, Store, write_atomic};
 use crate::sys::{self, Mounted};
 use crate::ui::{self, size};
 use crate::version::{System, Version, now};
-use crate::{net, pkg};
+use crate::window::{self, Button, Field, Group, Pick};
+use crate::{activate, net, pkg, say};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, chown, symlink};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub const CATALOG: &str = "/revive/catalog.zst";
+const ZONES: &str = "/share/zoneinfo";
 const BOOT_SIZE: u64 = 1 << 30;
 const SMALLEST: u64 = 12 << 30;
 
@@ -43,6 +48,9 @@ pub struct Answers {
     pub keymap: String,
     #[serde(default)]
     pub server: String,
+    /// More packages to install, by name.
+    #[serde(default)]
+    pub extras: Vec<String>,
 }
 
 fn utc() -> String {
@@ -108,88 +116,338 @@ fn largest_gap(disk: &str) -> Option<u64> {
     Some(best * sector)
 }
 
-fn questions() -> Result<Option<Answers>> {
-    let mut choices = Vec::new();
-    let mut items = Vec::new();
+/// The lines of a small table, split at `|`. Lines with `#` are comments.
+fn table(text: &str) -> impl Iterator<Item = Vec<&str>> {
+    text.lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| l.split('|').map(str::trim).collect())
+}
+
+/// The package groups, without packages this catalog does not have.
+fn groups() -> Result<Vec<Group>> {
+    let catalog = catalog::Catalog::open(Path::new(CATALOG))?;
+    let mut out: Vec<Group> = Vec::new();
+    for l in table(include_str!("extras.txt")) {
+        let [name, about] = l[..] else {
+            bail!("the package list has a bad line: {l:?}")
+        };
+        let (kind, name) = name.split_at(1);
+        let name = name.trim().to_owned();
+        let about = about.to_owned();
+        if kind == "=" {
+            out.push(Group {
+                name,
+                about,
+                open: false,
+                items: Vec::new(),
+            });
+        } else if let Some(g) = out.last_mut() {
+            let on = kind == "+";
+            g.items.push(Pick { name, about, on });
+        }
+    }
+    let names: Vec<String> = out
+        .iter()
+        .flat_map(|g| g.items.iter().map(|i| i.name.clone()))
+        .collect();
+    let mut there = catalog.look_up(&names)?.into_iter();
+    for g in &mut out {
+        g.items
+            .retain(|_| there.next().is_some_and(|p| p.is_some()));
+    }
+    out.retain(|g| !g.items.is_empty());
+    Ok(out)
+}
+
+/// Time zones as (id, city, country and notes).
+fn zones() -> Result<Vec<(String, String, String)>> {
+    let dir = Path::new(ZONES);
+    let read = |f: &str| fs::read_to_string(dir.join(f)).with_context(|| format!("reading {f}"));
+    let countries = read("iso3166.tab")?;
+    let countries: HashMap<&str, &str> = countries
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once('\t'))
+        .collect();
+    let mut out = vec![(utc(), utc(), "World time".to_owned())];
+    for l in read("zone.tab")?.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = l.split('\t').collect();
+        let [code, _, id, ..] = f[..] else { continue };
+        let city = id.rsplit('/').next().unwrap_or(id).replace('_', " ");
+        let country = countries.get(code).copied().unwrap_or(code);
+        let note = f.get(3).map(|n| format!(", {n}")).unwrap_or_default();
+        out.push((id.to_owned(), city, format!("{country}{note}")));
+    }
+    out[1..].sort_by(|a, b| a.1.cmp(&b.1));
+    Ok(out)
+}
+
+/// Uses a keyboard layout right away, so that the password is typed with it.
+fn use_keyboard(name: &str) -> Result<()> {
+    let map = fs::read(Path::new("/share/keymaps").join(format!("{name}.bmap")))?;
+    let mut child = Command::new("busybox")
+        .arg("loadkmap")
+        .stdin(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    child.stdin.take().context("no input")?.write_all(&map)?;
+    child.wait()?;
+    Ok(())
+}
+
+struct Place {
+    disk: String,
+    space: Space,
+    /// Such as "Samsung SSD 980, 500 GB".
+    label: String,
+    holds: String,
+}
+
+fn places() -> Result<Vec<Place>> {
+    let mut out = Vec::new();
     for d in disks::disks() {
-        let kind = if d.usb { "USB, " } else { "" };
-        if let Some(gap) = largest_gap(&d.dev).filter(|g| *g > SMALLEST + BOOT_SIZE) {
-            items.push((
-                format!("{} - use {} of free space", d.dev, size(gap)),
-                format!(
-                    "{} ({kind}{}). Keeps everything on it.",
-                    d.model,
-                    size(d.size)
-                ),
-            ));
-            choices.push((d.dev.clone(), Space::Free));
+        let model = if d.model.is_empty() { "Disk" } else { &d.model };
+        let kind = if d.usb { ", USB" } else { "" };
+        let label = format!("{model}, {}{kind}", size(d.size));
+        let holds = disks::holds(&d.dev);
+        if let Some(gap) = largest_gap(&d.dev).filter(|g| *g > SMALLEST + BOOT_SIZE)
+            && !holds.is_empty()
+        {
+            out.push(Place {
+                disk: d.dev.clone(),
+                space: Space::Free,
+                label: format!("{} free on {label}", size(gap)),
+                holds: holds.clone(),
+            });
         }
         if d.size > SMALLEST + BOOT_SIZE {
-            items.push((
-                format!("{} - ERASE the whole disk", d.dev),
-                format!(
-                    "{} ({kind}{}). Deletes everything on it.",
-                    d.model,
-                    size(d.size)
-                ),
-            ));
-            choices.push((d.dev, Space::Whole));
+            out.push(Place {
+                disk: d.dev,
+                space: Space::Whole,
+                label,
+                holds,
+            });
         }
     }
     ensure!(
-        !items.is_empty(),
+        !out.is_empty(),
         "no disk with at least {} was found",
         size(SMALLEST + BOOT_SIZE)
     );
-    let Some(i) = ui::menu("Where should ReviveOS go?", &items)? else {
-        return Ok(None);
-    };
-    let (disk, space) = choices.swap_remove(i);
-    println!();
-    let hostname = loop {
-        let h = ui::ask("Name for this PC", "revive")?;
-        if good_name(&h, 63) {
-            break h;
-        }
-        ui::bad("Use a-z, 0-9 and -, starting with a letter.");
-    };
-    let user = loop {
-        let u = ui::ask("Your user name", "")?;
-        if good_name(&u, 31) && u != "root" {
-            break u;
-        }
-        ui::bad("Use a-z, 0-9 and -, starting with a letter.");
-    };
-    let password = loop {
-        let p = ui::password("Password")?;
-        if p.is_empty() {
-            ui::bad("The password cannot be empty.");
-        } else if p != ui::password("Same password again")? {
-            ui::bad("They were different. Try again.");
-        } else {
-            break p;
-        }
-    };
-    let zones = Path::new("/share/zoneinfo");
-    let timezone = loop {
-        let z = ui::ask("Time zone, such as America/Los_Angeles", "UTC")?;
-        if !z.contains("..") && !z.starts_with('/') && zones.join(&z).is_file() {
-            break z;
-        }
-        ui::bad("Unknown time zone. The form is Region/City.");
-    };
-    let keymap = ui::ask("Keyboard layout, such as us, uk, de or fr", "us")?;
+    Ok(out)
+}
+
+const STEPS: usize = 6;
+
+/// Asks everything, one page at a time. Esc goes back a page and keeps the answers.
+fn questions() -> Result<Option<Answers>> {
+    let places = places()?;
+    let keyboards: Vec<Vec<&str>> = table(include_str!("keyboards.txt")).collect();
+    let zones = zones()?;
+    let mut groups = groups()?;
+    let mut fields = [
+        Field::new("Your user name", "", "small letters, such as sam"),
+        Field::secret(
+            "Password",
+            "",
+            "for logging in and for changes to the system",
+        ),
+        Field::secret("Password again", "", ""),
+        Field::new("Name of this PC", "revive", "how other devices see it"),
+    ];
+    let (mut place, mut keyboard, mut zone) = (0, 0, None);
+    let mut at = 1;
+    let pairs = |v: Vec<(String, String)>| v;
+    loop {
+        let page = |title: &str, about: &str| {
+            window::page(title, about);
+            window::step(at, STEPS);
+        };
+        let next = match at {
+            0 => return Ok(None),
+            1 => {
+                page(
+                    "Where should ReviveOS go?",
+                    "Nothing changes until the last page.",
+                );
+                let items = places.iter().map(|p| match p.space {
+                    Space::Free => (
+                        "Next to what is there".to_owned(),
+                        format!("Uses {}. Keeps {}", p.label, p.holds),
+                    ),
+                    Space::Whole if p.holds.is_empty() => (
+                        "Use this disk".to_owned(),
+                        format!("{}. It is empty", p.label),
+                    ),
+                    Space::Whole => (
+                        "Erase this disk".to_owned(),
+                        format!("{}. DELETES {}", p.label, p.holds),
+                    ),
+                });
+                let pick = window::list("", &pairs(items.collect()), place)?;
+                place = pick.unwrap_or(place);
+                pick.is_some()
+            }
+            2 => {
+                page(
+                    "Which keyboard do you have?",
+                    "It is used from the next page on.",
+                );
+                let items = keyboards
+                    .iter()
+                    .map(|k| (k[1].to_owned(), String::new()))
+                    .collect();
+                let pick = window::list("", &pairs(items), keyboard)?;
+                if let Some(i) = pick {
+                    if i != keyboard {
+                        zone = None;
+                    }
+                    keyboard = i;
+                    let _ = use_keyboard(keyboards[i][0]);
+                }
+                pick.is_some()
+            }
+            3 => {
+                page(
+                    "Where are you?",
+                    "Sets the clock. Type a city or a country to search.",
+                );
+                let items = zones.iter().map(|z| (z.1.clone(), z.2.clone())).collect();
+                let guess = keyboards[keyboard].get(2).copied().unwrap_or_default();
+                let start = zone
+                    .or_else(|| zones.iter().position(|z| z.0 == guess))
+                    .unwrap_or(0);
+                let pick = window::list("", &pairs(items), start)?;
+                zone = pick.or(zone);
+                pick.is_some()
+            }
+            4 => {
+                page(
+                    "Who are you?",
+                    "This account can change the system with its password.",
+                );
+                window::form(&mut fields, |f| {
+                    let rule = "use a-z, 0-9 and -, starting with a letter";
+                    if !good_name(&f[0].value, 31) {
+                        Some((0, rule.into()))
+                    } else if taken(&f[0].value) {
+                        Some((0, "the system uses this name itself".into()))
+                    } else if f[1].value.is_empty() {
+                        Some((1, "cannot be empty".into()))
+                    } else if f[1].value != f[2].value {
+                        Some((2, "not the same as above".into()))
+                    } else if !good_name(&f[3].value, 63) {
+                        Some((3, rule.into()))
+                    } else {
+                        None
+                    }
+                })?
+            }
+            5 => {
+                page(
+                    "What should come with it?",
+                    "Tick a whole group, or open it with → and choose. All of this can be changed later.",
+                );
+                window::chooser(&mut groups)?
+            }
+            _ => {
+                page("Ready to install", "Check your choices.");
+                let p = &places[place];
+                let extras: usize = groups
+                    .iter()
+                    .map(|g| g.items.iter().filter(|i| i.on).count())
+                    .sum();
+                let zone = zone.map_or("UTC", |z| zones[z].1.as_str());
+                for (name, value) in [
+                    ("Disk", p.label.clone()),
+                    ("Keyboard", keyboards[keyboard][1].to_owned()),
+                    ("Time zone", zone.to_owned()),
+                    (
+                        "Account",
+                        format!("{} on {}", fields[0].value, fields[3].value),
+                    ),
+                    ("Packages", format!("{extras} besides the system itself")),
+                ] {
+                    window::say(&format!("{name:<12} {value}"), Some(window::Mark::Note));
+                }
+                say!();
+                let go = match (p.space, p.holds.is_empty()) {
+                    (Space::Free, _) => {
+                        ui::good(&format!("Stays as it is: {}", p.holds));
+                        Button::new("Install")
+                    }
+                    (Space::Whole, true) => Button::new("Install"),
+                    (Space::Whole, false) => {
+                        ui::warn(&format!(
+                            "This deletes everything on this disk, including {}. It cannot be undone.",
+                            p.holds
+                        ));
+                        Button::risky("Erase disk and install")
+                    }
+                };
+                if window::buttons("", &[Button::new("Go back"), go], None)? == Some(1) {
+                    break;
+                }
+                false
+            }
+        };
+        at = if next { at + 1 } else { at - 1 };
+    }
+    let p = &places[place];
+    let [user, password, _, hostname] = fields.map(|f| f.value);
     Ok(Some(Answers {
-        disk,
-        space,
+        disk: p.disk.clone(),
+        space: p.space,
         hostname,
         user,
         password,
-        timezone,
-        keymap,
+        timezone: zone.map_or_else(utc, |z| zones[z].0.clone()),
+        keymap: keyboards[keyboard][0].to_owned(),
         server: String::new(),
+        extras: groups
+            .into_iter()
+            .flat_map(|g| g.items)
+            .filter(|i| i.on)
+            .map(|i| i.name)
+            .collect(),
     }))
 }
+
+/// Names that belong to the system.
+fn taken(name: &str) -> bool {
+    const NAMES: [&str; 21] = [
+        "root",
+        "bin",
+        "daemon",
+        "sys",
+        "adm",
+        "tty",
+        "disk",
+        "lp",
+        "mem",
+        "kmem",
+        "wheel",
+        "cdrom",
+        "dialout",
+        "floppy",
+        "tape",
+        "video",
+        "audio",
+        "input",
+        "users",
+        "nobody",
+        "messagebus",
+    ];
+    NAMES.contains(&name) || name.starts_with("systemd-")
+}
+
+const STAGES: [&str; 5] = [
+    "Prepare the disk",
+    "Download ReviveOS",
+    "Download your packages",
+    "Set up your account and settings",
+    "Make it start by itself",
+];
 
 pub fn main(args: &[String]) -> Result<()> {
     ensure!(sys::is_root(), "the installer needs administrator rights");
@@ -201,48 +459,50 @@ pub fn main(args: &[String]) -> Result<()> {
         .iter()
         .position(|a| a == "--answers")
         .and_then(|i| args.get(i + 1));
-    let answers = match file {
-        Some(f) => serde_json::from_slice(&fs::read(f)?).context("reading the answers")?,
-        None => {
-            ui::title("Install ReviveOS");
-            ensure!(
-                Path::new("/sys/firmware/efi").exists(),
-                "this PC started in old BIOS mode. Turn on UEFI in its firmware settings; BIOS-only PCs are not supported yet"
-            );
-            net::need_internet()?;
-            let Some(a) = questions()? else { return Ok(()) };
-            println!();
-            let word = match a.space {
-                Space::Whole => {
-                    ui::warn(&format!(
-                        "EVERYTHING on {} will be deleted. This cannot be undone.",
-                        a.disk
-                    ));
-                    "erase"
-                }
-                Space::Free => {
-                    println!(
-                        "ReviveOS goes into the free space of {}. Existing partitions stay as they are.",
-                        a.disk
-                    );
-                    "install"
-                }
-            };
-            if ui::ask(&format!("Type {word} to continue"), "")? != word {
-                println!("Nothing was changed.");
-                return Ok(());
-            }
-            a
-        }
+    if let Some(f) = file {
+        let a: Answers = serde_json::from_slice(&fs::read(f)?).context("reading the answers")?;
+        a.check()?;
+        net::need_internet()?;
+        install(&a)?;
+        ui::title("ReviveOS is installed");
+        return Ok(());
+    }
+    // From the menu the window is open already.
+    let opened = if window::is_open() {
+        None
+    } else {
+        window::open()
     };
-    answers.check()?;
-    net::need_internet()?;
-    install(&answers)?;
-    ui::title("ReviveOS is installed");
-    println!(
-        "Take out the USB drive and restart. Log in as {}.",
-        answers.user
+    ensure!(
+        window::is_open(),
+        "this terminal is too small or cannot show the installer. It needs 80x24 characters"
     );
+    window::page("Install ReviveOS", "");
+    ensure!(
+        Path::new("/sys/firmware/efi").exists(),
+        "this PC started in old BIOS mode. Turn on UEFI in its firmware settings; BIOS-only PCs are not supported yet"
+    );
+    net::need_internet()?;
+    let Some(a) = questions()? else { return Ok(()) };
+    a.check()?;
+    window::page("Installing ReviveOS", "Keep the PC on and connected.");
+    window::stages(&STAGES);
+    net::need_internet()?;
+    install(&a)?;
+    window::page("ReviveOS is installed", "");
+    ui::good("Everything is in place.");
+    say!(
+        "After the restart, log in as {}. You can take out the USB drive then.",
+        a.user
+    );
+    let b = [Button::new("Restart now"), Button::new("Stay in Revive")];
+    if window::buttons("", &b, Some((15, 0)))? == Some(0) {
+        window::page("Restarting", "");
+        // Also when the USB drive is still there and comes first in the PC's boot list.
+        crate::boot::start_disk_next();
+        sys::reboot(false)?;
+    }
+    drop(opened);
     Ok(())
 }
 
@@ -297,7 +557,8 @@ fn partition(disk: &str, space: Space) -> Result<(PathBuf, PathBuf)> {
 }
 
 pub fn install(a: &Answers) -> Result<()> {
-    println!("\nPreparing {}...", a.disk);
+    window::stage(0);
+    say!("\nPreparing {}...", a.disk);
     let (boot_dev, root_dev) = partition(&a.disk, a.space)?;
     let (b, r) = (boot_dev.to_string_lossy(), root_dev.to_string_lossy());
     sys::run("mkfs.fat", &["-F", "32", "-n", "REVIVE", &b])?;
@@ -345,7 +606,7 @@ pub fn install(a: &Answers) -> Result<()> {
 
     let system = System::new(target);
     let catalog = catalog::import(target, Path::new(CATALOG))?;
-    let v = Version {
+    let mut v = Version {
         number: 1,
         system: 1,
         created: now(),
@@ -355,14 +616,32 @@ pub fn install(a: &Answers) -> Result<()> {
         apps: Vec::new(),
     };
     let mut store = Store::open(target)?;
+    window::stage(1);
     store.fetch(&v.base.paths())?;
     pkg::firmware(&system, &mut store, &v)?;
-    println!("Setting up the system...");
+    window::stage(2);
+    // Extras must never stop the installation.
+    if !a.extras.is_empty() {
+        let found = catalog
+            .find(&a.extras)
+            .and_then(|p| pkg::to_apps(&mut store, &catalog, p));
+        match found {
+            Ok(apps) => v.apps = apps,
+            Err(e) => ui::warn(&format!(
+                "Your extra packages could not be installed ({e:#}). ReviveOS itself is fine; add them later with pkg install."
+            )),
+        }
+        v.apps.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+    window::stage(3);
+    say!("Setting up the system...");
     system.create(&v, Path::new("/bin/revive"))?;
     system.set_current(1)?;
-    settings(target, a, &root_id, &boot_id)?;
+    let fish = v.apps.iter().any(|a| a.name == "fish");
+    settings(target, a, &root_id, &boot_id, fish)?;
 
-    println!("Writing the boot files...");
+    window::stage(4);
+    say!("Writing the boot files...");
     let b = Boot {
         sys: &system,
         esp: boot.0.clone(),
@@ -405,7 +684,7 @@ pub fn fstab(root_id: &str, boot_id: &str) -> String {
     )
 }
 
-fn settings(target: &Path, a: &Answers, root_id: &str, boot_id: &str) -> Result<()> {
+fn settings(target: &Path, a: &Answers, root_id: &str, boot_id: &str, fish: bool) -> Result<()> {
     let etc = target.join("etc");
     fs::create_dir_all(&etc)?;
     put(&etc.join("fstab"), &fstab(root_id, boot_id), 0o644)?;
@@ -445,7 +724,8 @@ fn settings(target: &Path, a: &Answers, root_id: &str, boot_id: &str) -> Result<
     if let Some((file, text)) = net::saved_wifi() {
         put(&target.join(file), &text, 0o600)?;
     }
-    add_user(target, &a.user, &hash_password(&a.password)?)
+    let shell = if fish { activate::FISH } else { "/bin/bash" };
+    add_user(target, &a.user, &hash_password(&a.password)?, shell)
 }
 
 fn hash_password(p: &str) -> Result<String> {
@@ -462,7 +742,7 @@ fn hash_password(p: &str) -> Result<String> {
     Ok(h.to_owned())
 }
 
-fn add_user(target: &Path, name: &str, hash: &str) -> Result<()> {
+fn add_user(target: &Path, name: &str, hash: &str, shell: &str) -> Result<()> {
     let etc = target.join("etc");
     let read =
         |f: &str| fs::read_to_string(etc.join(f)).with_context(|| format!("reading /etc/{f}"));
@@ -476,7 +756,7 @@ fn add_user(target: &Path, name: &str, hash: &str) -> Result<()> {
     put(
         &etc.join("passwd"),
         &format!(
-            "{}{name}:x:1000:1000::/home/{name}:/bin/bash\n",
+            "{}{name}:x:1000:1000::/home/{name}:{shell}\n",
             read("passwd")?
         ),
         0o644,
@@ -532,6 +812,19 @@ fn add_user(target: &Path, name: &str, hash: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tables_are_complete() {
+        for l in table(include_str!("extras.txt")) {
+            assert!(l.len() == 2 && !l[1].is_empty(), "{l:?}");
+            assert!(
+                ["= ", "+ ", "- "].iter().any(|k| l[0].starts_with(k)),
+                "{l:?}"
+            );
+        }
+        assert!(table(include_str!("keyboards.txt")).all(|l| l.len() == 3));
+        assert!(taken("systemd-network") && taken("root") && !taken("sam"));
+    }
 
     #[test]
     fn names() {

@@ -55,7 +55,10 @@ fn files() -> Vec<(&'static str, Kind)> {
         ),
         (
             "shells",
-            Kind::File(0o644, format!("/bin/sh\n/bin/bash\n{SW}/bin/bash\n")),
+            Kind::File(
+                0o644,
+                format!("/bin/sh\n/bin/bash\n{SW}/bin/bash\n{SW}/bin/fish\n"),
+            ),
         ),
         (
             "login.defs",
@@ -88,6 +91,7 @@ fn files() -> Vec<(&'static str, Kind)> {
                 "# System-wide settings for interactive Bash. Your own go in ~/.bashrc.\ncase $- in *i*) ;; *) return ;; esac\nPS1='\\[\\e[1;36m\\]\\u@\\h\\[\\e[0m\\] \\w \\$ '\nHISTSIZE=10000 HISTFILESIZE=20000 HISTCONTROL=ignoreboth:erasedups\nshopt -s histappend checkwinsize\nalias ls='ls --color=auto' ll='ls -lh' grep='grep --color=auto'\n",
             ),
         ),
+        ("fish/config.fish", text(include_str!("config.fish"))),
         (
             "inputrc",
             text(
@@ -263,7 +267,7 @@ pub fn add_units(run: &Path) -> Result<()> {
     };
     let login = |args: &str| {
         format!(
-            "[Service]\nExecStart=\nExecStart=-{SW}/bin/agetty --login-program {SW}/bin/login {args}\n"
+            "[Service]\nExecStartPre=-/run/current-system/bin/revive splash-stop\nExecStart=\nExecStart=-{SW}/bin/agetty --login-program {SW}/bin/login {args}\n"
         )
     };
     write(

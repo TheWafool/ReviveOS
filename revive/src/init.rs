@@ -33,6 +33,7 @@ fn use_console() {
 pub fn run() -> ! {
     let result = start();
     let Err(e) = result;
+    crate::splash::stop(false);
     eprintln!("\n\x1b[1;31mReviveOS could not start:\x1b[0m {e:#}\n");
     if sys::cmdline().iter().any(|w| w == "revive.rescue") {
         eprintln!("This is the rescue system itself. Try writing the USB drive again.");
@@ -57,7 +58,13 @@ fn start() -> Result<std::convert::Infallible> {
         libc::MS_NOSUID | libc::MS_NODEV,
         "mode=0755,size=25%",
     )?;
-    if sys::cmdline().iter().any(|w| w == "revive.rescue") {
+    let rescue_wanted = sys::cmdline().iter().any(|w| w == "revive.rescue");
+    crate::splash::start(if rescue_wanted {
+        "Starting Revive"
+    } else {
+        "Starting ReviveOS"
+    });
+    if rescue_wanted {
         return rescue();
     }
     let root = sys::cmdline_value("revive.root").context("no disk was given at start")?;

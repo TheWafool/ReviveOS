@@ -87,7 +87,7 @@ pub fn assemble(store: &mut Store, catalog: &Catalog, p: &Package) -> Result<Vec
         .map(|p| Path::new(p).join("bin"))
         .find(|b| b.join("nix").exists())
         .context("the builder is incomplete")?;
-    println!(
+    crate::say!(
         "Assembling {} on this PC. This can take a few minutes.",
         p.name
     );
@@ -108,7 +108,11 @@ pub fn assemble(store: &mut Store, catalog: &Catalog, p: &Package) -> Result<Vec
         )
         .env("NIXPKGS_ALLOW_UNFREE", "1")
         .stdin(Stdio::null())
-        .stderr(Stdio::inherit())
+        .stderr(if crate::window::is_open() {
+            Stdio::null()
+        } else {
+            Stdio::inherit()
+        })
         .output()?;
     ensure!(out.status.success(), "{} could not be assembled", p.name);
     let paths: Vec<String> = String::from_utf8(out.stdout)?

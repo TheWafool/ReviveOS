@@ -497,6 +497,7 @@ pub fn on_trial() -> bool {
 
 /// What to do when the system cannot start: the previous system or the rescue system.
 pub fn give_up() {
+    crate::splash::stop(false);
     // While a repair is being tested, the rescue system wants to know that it failed.
     let wait = if on_trial() && !crate::auto::pending() {
         eprintln!("This new system is not working. Restarting to go back to the last good one.");
