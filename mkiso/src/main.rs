@@ -79,6 +79,12 @@ fn make_catalog(
         closed: false,
         page: None,
     };
+    let devtools = Package {
+        name: "revive-devtools".to_owned(),
+        about: "Everything to change, build and test ReviveOS itself".to_owned(),
+        paths: serde_json::from_value(parts["devtools"].clone())?,
+        ..desktop.clone()
+    };
     let choices = revive::desktop::CHOICES.map(|(name, _, about)| Package {
         name: name.to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -149,7 +155,7 @@ fn make_catalog(
         p.paths.extend(more.paths);
         lines[i] = serde_json::to_string(&p)?;
     }
-    for p in std::iter::once(&desktop).chain(&choices) {
+    for p in [&desktop, &devtools].into_iter().chain(&choices) {
         lines.push(serde_json::to_string(p)?);
     }
     lines.sort();

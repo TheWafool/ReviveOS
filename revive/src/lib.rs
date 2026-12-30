@@ -9,6 +9,7 @@ pub mod closed;
 pub mod config;
 pub mod desktop;
 pub mod disks;
+pub mod docs;
 pub mod etc;
 pub mod files;
 pub mod fill;

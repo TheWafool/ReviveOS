@@ -39,6 +39,14 @@ in
     p.fontconfig p.figtree p.atkinson-hyperlegible-mono
     p.noto-fonts p.noto-fonts-color-emoji p.noto-fonts-cjk-sans
   ]);
+  # Installed as one package, "revive-devtools": every program the build and the tests use.
+  # Only packages that cache.nixos.org has ready-made; see docs/develop.md.
+  devtools = map path [
+    p.git p.gh p.rustup p.rust-analyzer p.gcc p.nix p.nix-eval-jobs p.bubblewrap
+    p.python3 p.nodejs p.jq p.ripgrep p.fd p.shellcheck.bin p.openssl.bin p.zstd.bin p.curl.bin
+    p.dosfstools p.mtools p.gptfdisk p.xorriso p.squashfsTools
+    p.qemu p.socat p.imagemagick p.ffmpeg.bin p.librsvg
+  ];
   rescue = {
     kernel = path rescueKernel;
     modules = path rescueKernel.modules;

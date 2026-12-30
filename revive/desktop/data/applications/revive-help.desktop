@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Help
+Comment=The handbook, also without internet
+Exec=revive app help
+Icon=system-help
+Categories=System;Documentation;
+Keywords=handbook;manual;documentation;guide;keys;shortcuts;
+StartupWMClass=revive-help

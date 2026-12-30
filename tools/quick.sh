@@ -1,7 +1,7 @@
 #!/bin/bash
 # quick.sh NAME...: builds only the Revive program and swaps it into running test PCs.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.."; . tools/own.sh; inside "$@"
 out=$HOME/.cache/reviveos/out
 musl=$(jq -r '.tools[-1]' "$out/base.json")
 export CC_x86_64_unknown_linux_musl=$musl/bin/musl-gcc CFLAGS_x86_64_unknown_linux_musl="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"

@@ -3,16 +3,18 @@
 # Runs a test PC without a window. Commands go to a root shell on its serial port.
 set -u
 dir=$HOME/.cache/reviveos/vm; out=$HOME/.cache/reviveos/out; name=$2; d=$dir/$name; mkdir -p "$d"
+fw_code=/usr/share/edk2/x64/OVMF_CODE.4m.fd fw_vars=/usr/share/edk2/x64/OVMF_VARS.4m.fd   # On ReviveOS: from qemu
+[ -f $fw_code ] || { fw_code=/run/current-system/sw/share/qemu/edk2-x86_64-code.fd; fw_vars=${fw_code%x86_64-code.fd}i386-vars.fd; }
 iso=${ISO:-$(ls "$out"/reviveos-*.iso | tail -1)}   # CACHE=unsafe: do not wait for the drive, for throwaway disks
 mon() { printf '%s\n' "$1" | socat -t1 - "UNIX-CONNECT:$d/mon" > /dev/null; }
 case $1 in
 start)
   mode=${3:-iso}
   [ -f "$d/disk.qcow2" ] || qemu-img create -q -f qcow2 "$d/disk.qcow2" 24G
-  [ -f "$d/vars.fd" ] || cp /usr/share/edk2/x64/OVMF_VARS.4m.fd "$d/vars.fd"
+  [ -f "$d/vars.fd" ] || cp "$fw_vars" "$d/vars.fd"
   rm -f "$d/serial" "$d/log"
   media=(); uefi=()   # BIOS=1: a PC without UEFI
-  [ -n "${BIOS:-}" ] || uefi=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive "if=pflash,format=raw,file=$d/vars.fd")
+  [ -n "${BIOS:-}" ] || uefi=(-drive if=pflash,format=raw,readonly=on,file="$fw_code" -drive "if=pflash,format=raw,file=$d/vars.fd")
   case $mode in
     iso) media=(-drive "file=$iso,media=cdrom,readonly=on,if=none,id=cd" -device ide-cd,bus=ide.2,drive=cd,bootindex=1) ;;
     usb) media=(-drive "file=$iso,format=raw,readonly=on,if=none,id=u" -device qemu-xhci -device usb-storage,drive=u,bootindex=1) ;;

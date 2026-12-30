@@ -2,18 +2,19 @@
 # build.sh [OUT_DIR]: builds the Revive program, the signed catalog and the ISO.
 # FAST=1 compresses less, for a test ISO that is ready much sooner but larger.
 # CATALOG_ONLY=1 stops before the ISO, for `pkg update` in a test PC.
-# Needs: rustup with the x86_64-unknown-linux-musl target, nix, openssl, dosfstools, mtools,
-# OUT_DIR/packages.jsonl from make-catalog.sh, and OUT_DIR/store.jsonl from store-data.py.
+# Needs what tools/setup.sh gets, and the programs listed as `devtools` in tools/base.nix.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.."; . tools/own.sh
 out=$(realpath -m "${1:-$HOME/.cache/reviveos/out}"); mkdir -p "$out"
 nixpkgs=${NIXPKGS:-$HOME/.cache/reviveos/nixpkgs}
-url=$(cat "$out/nixpkgs.url")
+url=$(cat tools/nixpkgs.url)
 key=${KEY:-$HOME/.config/reviveos/catalog-key.pem}
-export PATH=$HOME/.nix-profile/bin:$PATH
+if [ -z "${INSIDE:-}" ]; then
 python3 tests/extras.py | tail -1   # stops here if the installer offers something that is not free or not there
 nix-instantiate --eval --strict --json tools/base.nix --argstr nixpkgs "$nixpkgs" > "$out/base.json"
-nix-store -r $(jq -r '[.base,.rescue|to_entries[].value]+.tools|flatten|unique[]' "$out/base.json") --add-root "$out/roots/build" > /dev/null 2>&1
+nix-store -r $(jq -r '[.base,.rescue|to_entries[].value]+.tools|flatten|unique[]' "$out/base.json") --add-root "$out/roots/build" > /dev/null 2>"$out/fetch.log" || { tail -5 "$out/fetch.log"; exit 1; }
+fi
+inside "$@"
 for t in $(jq -r '.tools[]' "$out/base.json"); do PATH=$t/bin:$PATH; done
 rm -rf "$out/keymaps"; mkdir -p "$out/keymaps"
 for k in $(grep -v '^#' revive/src/keyboards.txt | cut -d'|' -f1); do loadkeys -q -u -b "$k" > "$out/keymaps/$k.bmap"; done

@@ -257,6 +257,7 @@ impl System {
         // The kernel module tools in Nixpkgs look for this name.
         symlink(&v.base.modules, tmp.join("kernel-modules"))?;
         symlink(&v.base.glibc, tmp.join("glibc"))?;
+        crate::docs::write(&tmp.join("docs"))?;
         symlink(&v.base.tzdata, tmp.join("tzdata"))?;
         symlink(&v.base.cacert, tmp.join("cacert"))?;
         fs::create_dir(tmp.join("bin"))?;
