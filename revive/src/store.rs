@@ -42,6 +42,7 @@ pub struct Store {
     root: PathBuf,
     known: HashMap<String, Entry>,
     agent: ureq::Agent,
+    mirror: Option<String>,
 }
 
 pub fn agent() -> ureq::Agent {
@@ -238,6 +239,7 @@ impl Store {
             root: root.to_owned(),
             known: HashMap::new(),
             agent: agent(),
+            mirror: crate::config::get(Path::new("/"), "mirror"),
         };
         match File::open(store.registry()) {
             Ok(f) => {
@@ -274,15 +276,23 @@ impl Store {
         self.known.contains_key(name) && fs::symlink_metadata(self.on_disk(name)).is_ok()
     }
 
+    /// Asks the mirror from revive.conf first, if there is one. Signatures are checked
+    /// either way, so a mirror cannot slip in anything.
+    fn ask(&self, file: &str) -> Result<ureq::http::Response<ureq::Body>> {
+        if let Some(m) = &self.mirror
+            && let Ok(r) = self.agent.get(format!("{m}/{file}")).call()
+            && r.status().as_u16() == 200
+        {
+            return Ok(r);
+        }
+        let r = self.agent.get(format!("{CACHE}/{file}")).call()?;
+        ensure!(r.status().as_u16() == 200, "server says {}", r.status());
+        Ok(r)
+    }
+
     fn lookup(&self, name: &str) -> Result<Remote> {
         retry(&format!("looking up {name}"), || {
-            let url = format!("{CACHE}/{}.narinfo", &name[..32]);
-            let mut resp = self.agent.get(&url).call()?;
-            ensure!(
-                resp.status().as_u16() == 200,
-                "server says {}",
-                resp.status()
-            );
+            let mut resp = self.ask(&format!("{}.narinfo", &name[..32]))?;
             parse_narinfo(&resp.body_mut().read_to_string()?, name)
         })
     }
@@ -364,12 +374,7 @@ impl Store {
         let name = &r.entry.name;
         let tmp = self.root.join("nix/store").join(format!(".new-{name}"));
         remove(&tmp)?;
-        let resp = self.agent.get(format!("{CACHE}/{}", r.url)).call()?;
-        ensure!(
-            resp.status().as_u16() == 200,
-            "server says {}",
-            resp.status()
-        );
+        let resp = self.ask(&r.url)?;
         let mut counted = CountReader(resp.into_body().into_reader(), bar, 0);
         let result = (|| {
             let body: Box<dyn Read + '_> = match r.compression.as_str() {

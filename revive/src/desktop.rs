@@ -57,17 +57,18 @@ pub fn add_units(run: &Path) -> Result<()> {
     fs::write(
         units.join("revive-login.service"),
         format!(
-            "[Unit]\nDescription=Login screen\nAfter=systemd-user-sessions.service systemd-logind.service dbus.service\nWants=dbus.service\nConflicts=getty@tty1.service\nAfter=getty@tty1.service\nStartLimitIntervalSec=60\nStartLimitBurst=4\nOnFailure=getty@tty1.service\n\n[Service]\nExecStartPre=-/run/current-system/bin/revive splash-stop\nExecStart=/run/current-system/sw/bin/greetd --config {HERE}/greetd.toml\nRestart=always\nRestartSec=1\nIgnoreSIGPIPE=no\nSendSIGHUP=yes\nTimeoutStopSec=10\nKeyringMode=shared\nTTYPath=/dev/tty1\nTTYReset=yes\nTTYVHangup=yes\n"
+            "[Unit]\nDescription=Login screen\nAfter=systemd-user-sessions.service systemd-logind.service dbus.service\nWants=dbus.service\nConflicts=getty@tty1.service\nAfter=getty@tty1.service\nStartLimitIntervalSec=60\nStartLimitBurst=4\nOnFailure=getty@tty1.service\n\n[Service]\nExecStartPre=-/run/current-system/bin/revive splash-stop\nExecStart=/run/current-system/sw/bin/greetd --config {HERE}/greetd.toml\nRestart=always\nRestartMode=direct\nRestartSec=1\nIgnoreSIGPIPE=no\nSendSIGHUP=yes\nTimeoutStopSec=10\nKeyringMode=shared\nTTYPath=/dev/tty1\nTTYReset=yes\nTTYVHangup=yes\n"
         ),
     )?;
     fs::write(
         run.join("sysusers.d/revive-desktop.conf"),
-        "u! greeter - \"Login screen\" /var/lib/greeter /run/current-system/sw/bin/bash\n",
+        "u greeter - \"Login screen\" /var/lib/greeter /run/current-system/sw/bin/bash\n",
     )?;
     fs::write(
         run.join("tmpfiles.d/revive-desktop.conf"),
         "d /var/lib/greeter 0700 greeter greeter -\nd /var/lib/bluetooth 0700 root root -\nd /var/lib/upower 0755 root root -\nd /var/lib/udisks2 0700 root root -\n",
     )?;
+    crate::store::remove(&units.join("getty.target.wants/getty@tty1.service"))?;
     let link = |dir: &str, place: &str, unit: &str| -> Result<()> {
         let dir = run.join(dir);
         if !dir.join(unit).exists() && fs::symlink_metadata(dir.join(unit)).is_err() {

@@ -27,6 +27,23 @@ const HELP: &str = "pkg: install and update software
 
 Add -y to install, remove, update, undo or clean to skip the question.";
 
+/// After an update the old system keeps running until the restart. The new version's own
+/// program has to do the work by then, since only it knows how that version is made up.
+fn hand_over(sys: &System, args: &[String]) {
+    const DONE: &str = "REVIVE_HANDED_OVER";
+    let running = std::fs::read_link("/run/current-system").unwrap_or_default();
+    let Ok(v) = sys.current() else { return };
+    let dir = sys.dir(v.number);
+    if running == dir || std::env::var_os(DONE).is_some() || !dir.join("bin/pkg").exists() {
+        return;
+    }
+    // Comes back only if it could not start. Then this program does its best.
+    let _ = std::process::Command::new(dir.join("bin/pkg"))
+        .args(args)
+        .env(DONE, "1")
+        .exec();
+}
+
 pub fn main(args: &[String]) -> Result<()> {
     // Commands that only print end quietly when their reader does, as in `pkg list | head`.
     // The others must finish their work either way.
@@ -48,6 +65,9 @@ pub fn main(args: &[String]) -> Result<()> {
         return Ok(());
     };
     let sys = System::new("/");
+    if ["install", "i", "add", "remove", "rm", "update", "up"].contains(&command.as_str()) {
+        hand_over(&sys, args);
+    }
     match command.as_str() {
         "search" | "s" => return search(&sys, &rest.join(" ")),
         "list" | "ls" => return list(&sys),

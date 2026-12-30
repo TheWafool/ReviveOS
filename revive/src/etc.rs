@@ -185,7 +185,7 @@ fn files() -> Vec<(&'static str, Kind)> {
         (
             "revive/revive.conf",
             text(
-                "# ReviveOS settings.\n\n# Where `pkg update` looks for new catalogs. Empty: updates are off.\nserver =\n",
+                "# ReviveOS settings.\n\n# Where `pkg update` looks for new catalogs. Empty: updates are off.\nserver =\n\n# A closer copy of cache.nixos.org to download packages from. Empty: none.\nmirror =\n",
             ),
         ),
         (

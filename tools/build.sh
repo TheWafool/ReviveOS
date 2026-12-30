@@ -1,6 +1,7 @@
 #!/bin/bash
 # build.sh [OUT_DIR]: builds the Revive program, the signed catalog and the ISO.
 # FAST=1 compresses less, for a test ISO that is ready much sooner but larger.
+# CATALOG_ONLY=1 stops before the ISO, for `pkg update` in a test PC.
 # Needs: rustup with the x86_64-unknown-linux-musl target, nix, openssl, dosfstools, mtools,
 # and OUT_DIR/packages.jsonl from make-catalog.sh.
 set -euo pipefail
@@ -22,4 +23,5 @@ cargo build -q --release -p mkiso
 tool=target/x86_64-unknown-linux-musl/release/revive
 ls -la "$tool" | awk '{print "revive program:", $5, "bytes"}'
 catalog=$(target/release/mkiso catalog "$out/base.json" "$out/packages.jsonl" "$url" "${DATE:-$(date -u +%F)}" "$key" "$tool" "$out/server")
+[ -n "${CATALOG_ONLY:-}" ] && exit
 target/release/mkiso iso "$out/base.json" "$catalog" "$tool" "$out"
