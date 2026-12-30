@@ -14,12 +14,16 @@
   },
   "menu_alias": [
     { "image": "/ReviveOS.iso", "alias": "ReviveOS: install, or repair any PC" },
+    { "image": "/ReviveOS.offline-Home.iso", "alias": "ReviveOS Home: install without internet" },
+    { "image": "/ReviveOS.offline-Server.iso", "alias": "ReviveOS Server: install without internet" },
     { "image": "/revive-kit/zz-memtest.efi", "alias": "Memory test" }
   ],
   "menu_tip": {
     "left": "12%", "top": "82%", "color": "#BCD0D5",
     "tips": [
       { "image": "/ReviveOS.iso", "tip": "Home or Server. Also repairs Windows and Linux, copies drives, and has Claude Code" },
+      { "image": "/ReviveOS.offline-Home.iso", "tip": "The desktop with Firefox, LibreOffice and more, all from this stick" },
+      { "image": "/ReviveOS.offline-Server.iso", "tip": "No desktop. Docker, web server, databases and more, all from this stick" },
       { "image": "/revive-kit/zz-memtest.efi", "tip": "Finds bad memory. Takes an hour or more" }
     ]
   }

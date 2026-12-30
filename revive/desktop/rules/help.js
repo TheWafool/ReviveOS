@@ -70,10 +70,10 @@ function find(chapters, words) {
                 const here = plain(line).toLowerCase(), hay = head.toLowerCase() + " " + here;
                 const hits = want.filter(w => hay.includes(w)).length;
                 if (want.some(w => here.includes(w)))
-                    out.push({ hits: hits, page: page, head: plain(head), text: plain(line).slice(0, 220), at: top, weight: b.kind === "head" ? 0 : 1 });
+                    out.push({ hits: hits, order: out.length, page: page, head: plain(head), text: plain(line).slice(0, 220), at: top, weight: b.kind === "head" ? 0 : 1 });
             }
         });
     }
     const best = Math.max(0, ...out.map(o => o.hits));
-    return out.filter(o => o.hits === best).sort((a, b) => a.weight - b.weight).slice(0, 40);
+    return out.filter(o => o.hits === best).sort((a, b) => a.weight - b.weight || a.order - b.order).slice(0, 40);
 }

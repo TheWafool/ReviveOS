@@ -72,6 +72,11 @@ pub fn stick() -> Option<Stick> {
 
 /// Our newest ISO on the stick, with the place of its boot files.
 pub fn image(at: &Path) -> Option<(PathBuf, u64, u64)> {
+    images(at).pop()
+}
+
+/// All of our ISOs, the newest one last.
+fn images(at: &Path) -> Vec<(PathBuf, u64, u64)> {
     let mut found: Vec<(std::time::SystemTime, PathBuf, u64, u64)> = isos(at)
         .into_iter()
         .filter_map(|p| {
@@ -82,7 +87,7 @@ pub fn image(at: &Path) -> Option<(PathBuf, u64, u64)> {
         })
         .collect();
     found.sort();
-    found.pop().map(|(_, p, o, s)| (p, o, s))
+    found.into_iter().map(|(_, p, o, s)| (p, o, s)).collect()
 }
 
 /// ISO files at the top of the stick and one folder down.
@@ -464,8 +469,11 @@ fn make_on(dev: &str) -> Result<()> {
     .iter()
     .map(PathBuf::from)
     .collect();
-    let (iso, ..) = image(&own.at).context("our ISO is not on this stick")?;
-    list.push(iso.strip_prefix(&own.at)?.to_owned());
+    let ours = images(&own.at);
+    ensure!(!ours.is_empty(), "our ISO is not on this stick");
+    for (iso, ..) in ours {
+        list.push(iso.strip_prefix(&own.at)?.to_owned());
+    }
     for e in fs::read_dir(own.at.join(FOLDER))?.flatten() {
         // The login stays where it is.
         if !e.file_name().to_string_lossy().starts_with("private") {
@@ -481,6 +489,11 @@ fn make_on(dev: &str) -> Result<()> {
         }
     };
     let total = list.iter().map(|p| size_of(&own.at.join(p))).sum();
+    ensure!(
+        crate::store::free_space(&at.0.0)? > total,
+        "the new stick is too small: {} needed",
+        ui::size(total)
+    );
     let bar = ui::Progress::new("Copying", total);
     let mut failed = Vec::new();
     for p in &list {
