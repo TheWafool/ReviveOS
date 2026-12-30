@@ -5,4 +5,5 @@ Comment=Install and remove apps
 Exec=revive app store
 Icon=system-software-install
 Categories=System;
+Keywords=store;shop;software;packages;install;download;uninstall;
 StartupWMClass=revive-store

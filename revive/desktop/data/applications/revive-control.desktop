@@ -5,4 +5,5 @@ Comment=Wi-Fi, sound, screen and looks
 Exec=revive app control
 Icon=preferences-system
 Categories=Settings;System;
+Keywords=settings;options;preferences;wifi;bluetooth;sound;display;wallpaper;theme;
 StartupWMClass=revive-control

@@ -44,7 +44,7 @@ PanelWindow {
                 }
                 Timer {
                     running: !notice.hovered && card.modelData?.urgency !== NotificationUrgency.Critical
-                    interval: card.modelData?.expireTimeout > 0 ? Math.max(2, card.modelData.expireTimeout) * 1000 : 6000
+                    interval: card.modelData?.expireTimeout > 0 ? Math.min(30000, Math.max(2000, card.modelData.expireTimeout)) : 6000
                     onTriggered: Notices.hide(card.modelData)
                 }
             }

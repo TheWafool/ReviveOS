@@ -70,7 +70,8 @@ ShellRoot {
         }
         function onReadyToLaunch(): void {
             last.setText(root.person.name + "\n");
-            Greetd.launch(["/run/current-system/bin/revive", "session"]);
+            // Known as a desktop from the start: password windows go to the first one of these.
+            Greetd.launch(["/run/current-system/bin/revive", "session"], ["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=Revive"]);
         }
     }
     Variants {

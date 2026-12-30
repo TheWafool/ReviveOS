@@ -23,7 +23,8 @@ const ROOT_PROGRAMS: [&str; 14] = [
     "chsh",
     "fusermount3",
     "pkexec",
-    "../lib/polkit-1/polkit-agent-helper-1",
+    // Asks for the password in the desktop.
+    "lib/polkit-1/polkit-agent-helper-1",
 ];
 
 /// Usual places programs expect things, all leading into the current version.
@@ -82,11 +83,18 @@ fn root_programs(sys: &System, number: u32) -> Result<()> {
     let bin = dir.join("bin");
     fs::create_dir_all(&bin)?;
     for name in ROOT_PROGRAMS {
-        let from = sys.dir(number).join("sw/bin").join(name);
+        let sw = sys.dir(number).join("sw");
+        let from = if name.contains('/') {
+            sw.join(name)
+        } else {
+            sw.join("bin").join(name)
+        };
         if let Some(real) = sys.real(&from) {
-            let to = bin.join(store::base_name(name));
+            let to = bin.join(name.rsplit('/').next().unwrap_or(name));
             fs::copy(&real, &to)?;
             fs::set_permissions(&to, fs::Permissions::from_mode(0o4555))?;
+        } else if fs::symlink_metadata(&from).is_ok() {
+            crate::ui::warn(&format!("{} leads nowhere", from.display()));
         }
     }
     Ok(())
