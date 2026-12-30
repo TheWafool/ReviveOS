@@ -1,8 +1,6 @@
 desktop-image: "back.png"
 desktop-image-scale-method: "crop"
 title-text: ""
-terminal-box: ""
-terminal-font: "Figtree SemiBold Regular 20"
 + boot_menu {
   left = 12%
   top = 34%

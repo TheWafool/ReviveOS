@@ -17,8 +17,8 @@ def slices(name, w, h, r, top, bottom, line):
         t = i / (h * 4 - 1); ImageDraw.Draw(g).line([(0, i), (w * 4, i)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)) + (255,))
     m = Image.new("L", s.size); ImageDraw.Draw(m).rounded_rectangle([0, 0, w * 4 - 1, h * 4 - 1], r * 4, fill=255); s.paste(g, (0, 0), m)
     ImageDraw.Draw(s).rounded_rectangle([2, 2, w * 4 - 3, h * 4 - 3], r * 4, outline=line, width=4); s = s.resize((w, h), Image.LANCZOS)
-    e = r + 1; X, Y = [0, e, w - e, w], [0, e, h - e, h]
+    e = min(r + 1, (w - 1) // 2, (h - 1) // 2); X, Y = [0, e, w - e, w], [0, e, h - e, h]
     for j, v in enumerate("n_s"):
         for i, u in enumerate("w_e"):
             k = (v + u).strip("_") or "c"; s.crop((X[i], Y[j], X[i + 1], Y[j + 1])).save(f"{out}/{name}_{k}.png")
-slices("pick", 40, 40, 5, (120, 236, 246), (28, 176, 196), "#A8F4FA"); slices("bar", 8, 24, 3, (36, 132, 154), (36, 132, 154), "#24849A")
+slices("pick", 40, 40, 5, (120, 236, 246), (28, 176, 196), "#A8F4FA"); slices("bar", 12, 24, 3, (36, 132, 154), (36, 132, 154), "#24849A")

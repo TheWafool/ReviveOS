@@ -36,6 +36,19 @@ pub fn stick() -> Option<Stick> {
     if known.is_some() || !crate::repair::in_rescue() {
         return known.clone();
     }
+    // Another Revive, such as the one on the second screen, may have opened it already.
+    if let Some(dev) = fs::read_to_string("/proc/mounts")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| {
+            l.split_once(' ')
+                .filter(|(_, r)| r.starts_with(&format!("{AT} ")))
+        })
+        .map(|(dev, _)| PathBuf::from(dev))
+    {
+        *known = Some(Stick { dev, at: AT.into() });
+        return known.clone();
+    }
     let _ = sys::run("modprobe", &["exfat"]);
     for dev in crate::init::block_devices() {
         let Some(info) = other::info(&dev) else {

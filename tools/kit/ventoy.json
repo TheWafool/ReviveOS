@@ -7,19 +7,20 @@
   ],
   "theme": {
     "file": "/ventoy/theme/theme.txt",
-    "gfxmode": "1920x1080,1600x900,1366x768,1280x800,1024x768,auto",
+    "gfxmode": "1920x1080,1600x900,1366x768,1280x800,1024x768",
     "display_mode": "GUI",
+    "ventoy_left": "80%", "ventoy_top": "94%", "ventoy_color": "#24849A",
     "fonts": ["/ventoy/theme/figtree20.pf2", "/ventoy/theme/figtree28.pf2"]
   },
   "menu_alias": [
     { "image": "/ReviveOS.iso", "alias": "ReviveOS: install, or repair any PC" },
-    { "image": "/revive-kit/memtest.efi", "alias": "Memory test" }
+    { "image": "/revive-kit/zz-memtest.efi", "alias": "Memory test" }
   ],
   "menu_tip": {
     "left": "12%", "top": "82%", "color": "#BCD0D5",
     "tips": [
       { "image": "/ReviveOS.iso", "tip": "Home or Server. Also repairs Windows and Linux, copies drives, and has Claude Code" },
-      { "image": "/revive-kit/memtest.efi", "tip": "Finds bad memory. Takes an hour or more" }
+      { "image": "/revive-kit/zz-memtest.efi", "tip": "Finds bad memory. Takes an hour or more" }
     ]
   }
 }
