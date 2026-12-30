@@ -66,6 +66,9 @@
 - calibre | e-books
 - joplin-desktop | notes
 
+= Small apps | home
++ revive-accessories | calculator, Paint and a sound recorder, for our desktop
+
 = Games | home
 + revive-games | Solitaire, chess, Minesweeper and more, for our desktop
 - supertuxkart | racing

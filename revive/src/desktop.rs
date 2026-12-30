@@ -17,13 +17,18 @@ const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/desktop.rs")
 /// The games are part of our program, because they are tiny. This package only makes them appear.
 /// Our own apps that can be chosen: the package, its folder with menu entries, and what it is.
 /// The program has them all, the package only makes them appear.
-pub const CHOICES: [(&str, &str, &str); 2] = [
+pub const CHOICES: [(&str, &str, &str); 3] = [
     (
         "revive-games",
         "games",
         "Chess, Solitaire, FreeCell, Spider, Hearts, Minesweeper, pinball, blackjack and poker",
     ),
     ("revive-music", "music", "Music player and internet radio"),
+    (
+        "revive-accessories",
+        "small",
+        "Calculator, Paint and a sound recorder",
+    ),
 ];
 
 pub fn write(dir: &Path, chosen: impl Fn(&str) -> bool) -> Result<()> {
@@ -248,7 +253,7 @@ fn keep(id: &str) -> Result<()> {
 
 /// Menu entries and icons of the built-in apps. They come first.
 pub fn data_dirs() -> String {
-    ["data", "games", "music"]
+    ["data", "games", "music", "small"]
         .map(|d| format!("{HERE}/{d}"))
         .join(":")
 }

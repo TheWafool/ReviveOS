@@ -208,7 +208,7 @@ impl System {
                 self.merge(&dirs, &tmp.join("graphics").join(sub), &[])?;
             }
             crate::desktop::write(&tmp.join("desktop"), |n| v.apps.iter().any(|a| a.name == n))?;
-            for part in ["data", "games", "music"] {
+            for part in ["data", "games", "music", "small"] {
                 self.index_types(&tmp.join("desktop").join(part).join("applications"))?;
             }
         }

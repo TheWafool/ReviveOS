@@ -4,7 +4,7 @@ set -l sw /run/current-system/sw
 if status is-login; and not set -q REVIVE_ENV
     set -gx REVIVE_ENV 1
     set -gx PATH $HOME/.local/bin /run/wrappers/bin $sw/bin
-    set -gx XDG_DATA_DIRS (string join : /run/current-system/desktop/{data,games,music}):$HOME/.local/share:$HOME/.local/share/flatpak/exports/share:/usr/local/share:$sw/share
+    set -gx XDG_DATA_DIRS (string join : /run/current-system/desktop/{data,games,music,small}):$HOME/.local/share:$HOME/.local/share/flatpak/exports/share:/usr/local/share:$sw/share
     set -gx XDG_CONFIG_DIRS /etc/xdg:$sw/etc/xdg
     set -gx TERMINFO_DIRS $sw/share/terminfo
     set -gx SSL_CERT_FILE /etc/ssl/certs/ca-certificates.crt
