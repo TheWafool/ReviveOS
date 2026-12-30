@@ -206,8 +206,7 @@ impl System {
                     .collect();
                 self.merge(&dirs, &tmp.join("graphics").join(sub), &[])?;
             }
-            let games = v.apps.iter().any(|a| a.name == crate::desktop::GAMES);
-            crate::desktop::write(&tmp.join("desktop"), games)?;
+            crate::desktop::write(&tmp.join("desktop"), |n| v.apps.iter().any(|a| a.name == n))?;
         }
 
         // Everything systemd and udev read at runtime, gathered from all packages.

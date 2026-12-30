@@ -79,17 +79,15 @@ fn make_catalog(
         closed: false,
         page: None,
     };
-    let games = Package {
-        name: revive::desktop::GAMES.to_owned(),
+    let choices = revive::desktop::CHOICES.map(|(name, _, about)| Package {
+        name: name.to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        about:
-            "Chess, Solitaire, FreeCell, Spider, Hearts, Minesweeper, pinball, blackjack and poker"
-                .to_owned(),
+        about: about.to_owned(),
         program: None,
         paths: Vec::new(),
         closed: false,
         page: None,
-    };
+    });
     let base: Base = serde_json::from_value(parts["base"].clone())?;
     let sum = sha256(Path::new(tool))?;
     let name = format!("revive-{}", &sum[..12]);
@@ -151,7 +149,7 @@ fn make_catalog(
         p.paths.extend(more.paths);
         lines[i] = serde_json::to_string(&p)?;
     }
-    for p in [&desktop, &games] {
+    for p in std::iter::once(&desktop).chain(&choices) {
         lines.push(serde_json::to_string(p)?);
     }
     lines.sort();

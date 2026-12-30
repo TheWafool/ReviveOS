@@ -31,7 +31,7 @@ Singleton {
         {
             name: "Revive",
             look: {},
-            bar: ["start", "tasks", "spacer", "tray", "status", "notices", "clock", "peek"]
+            bar: ["start", "tasks", "spacer", "music", "tray", "status", "notices", "clock", "peek"]
         },
         {
             name: "Floating",
@@ -40,7 +40,7 @@ Singleton {
                 corners: 10,
                 height: 50
             },
-            bar: ["spacer", "start", "tasks", "spacer", "tray", "status", "notices", "clock"]
+            bar: ["spacer", "start", "tasks", "spacer", "music", "tray", "status", "notices", "clock"]
         },
         {
             name: "Classic",
@@ -53,7 +53,7 @@ Singleton {
                         text: "Start"
                     }], ["tasks", {
                         names: true
-                    }], "spacer", "tray", "status", "notices", "clock"]
+                    }], "spacer", "music", "tray", "status", "notices", "clock"]
         },
         {
             name: "Dock",

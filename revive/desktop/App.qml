@@ -8,6 +8,8 @@ FloatingWindow {
     // [[key, name, icon], ...]
     property var pages: []
     property string page: pages[0]?.[0] ?? ""
+    // Room below the list for a bar as wide as the window.
+    property int foot: 0
     default property alias content: inside.data
 
     implicitWidth: 900
@@ -20,7 +22,7 @@ FloatingWindow {
     Rectangle {
         id: side
         width: me.pages.length > 0 ? 208 : 0
-        height: parent.height
+        height: parent.height - me.foot
         visible: width > 0
         gradient: Gradient {
             orientation: Gradient.Horizontal

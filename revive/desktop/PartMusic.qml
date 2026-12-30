@@ -1,14 +1,12 @@
 import QtQuick
-import Quickshell.Services.Mpris
 
 Part {
     id: me
-    readonly property var player: [...Mpris.players.values].find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
     label: "Music"
-    width: player || bar.editing ? opts.wide : 0
+    width: Playing.there || bar.editing ? opts.wide : 0
     visible: width > 0
-    onPressed: player?.togglePlaying()
+    onPressed: Playing.show()
     Row {
         id: buttons
         x: 4
@@ -19,14 +17,14 @@ Part {
             picture: 16
             name: "media-skip-backward"
             label: "Back"
-            onPressed: me.player?.previous()
+            onPressed: Playing.press("back")
         }
         Round {
             size: 30
             picture: 18
-            name: me.player?.isPlaying ? "media-playback-pause" : "media-playback-start"
+            name: Playing.on ? "media-playback-pause" : "media-playback-start"
             label: "Play or pause"
-            onPressed: me.player?.togglePlaying()
+            onPressed: Playing.press("toggle")
         }
         Round {
             visible: me.opts.skip
@@ -34,7 +32,7 @@ Part {
             picture: 16
             name: "media-skip-forward"
             label: "Next"
-            onPressed: me.player?.next()
+            onPressed: Playing.press("next")
         }
     }
     Column {
@@ -45,13 +43,13 @@ Part {
         anchors.verticalCenter: parent.verticalCenter
         Label {
             width: parent.width
-            text: me.player?.trackTitle || "Nothing is playing"
+            text: Playing.title
             font.pixelSize: Theme.small
         }
         Label {
             visible: text !== "" && me.height > 34
             width: parent.width
-            text: me.player?.trackArtist ?? ""
+            text: Playing.artist
             font.pixelSize: 12
             color: Theme.mist
         }

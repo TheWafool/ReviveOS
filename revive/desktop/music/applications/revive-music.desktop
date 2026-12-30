@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Comment=Your songs and internet radio
+Exec=revive app music %F
+Icon=revive-music
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/opus;audio/x-opus+ogg;audio/x-vorbis+ogg;audio/mp4;audio/x-m4a;audio/aac;audio/x-wav;audio/wav;audio/vnd.wave;audio/x-aiff;audio/aiff;
+Keywords=song;album;radio;station;player;mp3;
+StartupWMClass=revive-music

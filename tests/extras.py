@@ -13,7 +13,7 @@ for l in open(Path.home() / ".cache/reviveos/out/packages.jsonl"):
     if p["n"] in names or p["n"] in shelf: have[p["n"]] = p
 def look(n):
     p = have.get(n)
-    if n in ("revive-desktop", "revive-games"): return n, "our own", 0
+    if n in ("revive-desktop", "revive-games", "revive-music"): return n, "our own", 0
     if not p: return n, "NOT IN THE CATALOG", 0
     if p["l"]: return n, "NOT FREE SOFTWARE", 0
     size = 0

@@ -15,11 +15,23 @@ const HERE: &str = "/run/current-system/desktop";
 const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/desktop.rs"));
 
 /// The games are part of our program, because they are tiny. This package only makes them appear.
-pub const GAMES: &str = "revive-games";
+/// Our own apps that can be chosen: the package, its folder with menu entries, and what it is.
+/// The program has them all, the package only makes them appear.
+pub const CHOICES: [(&str, &str, &str); 2] = [
+    (
+        "revive-games",
+        "games",
+        "Chess, Solitaire, FreeCell, Spider, Hearts, Minesweeper, pinball, blackjack and poker",
+    ),
+    ("revive-music", "music", "Music player and internet radio"),
+];
 
-pub fn write(dir: &Path, games: bool) -> Result<()> {
+pub fn write(dir: &Path, chosen: impl Fn(&str) -> bool) -> Result<()> {
     for (name, data) in FILES {
-        if !games && name.starts_with("games/applications/") {
+        let left_out = |(package, folder, _): &(&str, &str, &str)| {
+            name.starts_with(&format!("{folder}/applications/")) && !chosen(package)
+        };
+        if CHOICES.iter().any(left_out) {
             continue;
         }
         let to = dir.join(name);
@@ -141,6 +153,17 @@ fn folders(home: &Path) {
 }
 
 /// Starts one of our own windows, such as the Control Center.
+/// Sends a word to one of our running windows. False if it does not run.
+fn call(file: &str, words: &[&str]) -> bool {
+    Command::new("quickshell")
+        .args(["-p", file, "ipc", "call"])
+        .args(words)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 pub fn app(args: &[String]) -> Result<()> {
     let Some((name, rest)) = args.split_first() else {
         bail!("which app?")
@@ -151,6 +174,14 @@ pub fn app(args: &[String]) -> Result<()> {
     );
     let file = format!("{HERE}/{name}.qml");
     ensure!(Path::new(&file).exists(), "there is no app {name}");
+    // One player window is enough: the running one plays the files and comes to the front.
+    if name == "music" && call(&file, &["window", "up"]) {
+        if !rest.is_empty() {
+            crate::music::command(rest)?;
+        }
+        call(&format!("{HERE}/shell.qml"), &["music", "show"]);
+        return Ok(());
+    }
     let e = Command::new("quickshell")
         .args(["-p", &file])
         .env("QS_ICON_THEME", "breeze-dark")
@@ -231,7 +262,10 @@ pub fn session() -> Result<()> {
     }
     let done = Command::new("labwc")
         // Ours first: it holds icons for the built-in apps.
-        .env("XDG_DATA_DIRS", format!("{HERE}/data:{HERE}/games:{data}"))
+        .env(
+            "XDG_DATA_DIRS",
+            format!("{HERE}/data:{HERE}/games:{HERE}/music:{data}"),
+        )
         .args(["-m", "-C"])
         .arg(&config)
         .env("XDG_CURRENT_DESKTOP", "Revive:wlroots")
@@ -305,6 +339,18 @@ pub fn run(args: &[String]) -> Result<()> {
         Some("start") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "toggle"],
         Some("edit") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "edit"],
         Some("lock") => vec!["quickshell", "-p", &shell, "ipc", "call", "lock", "lock"],
+        Some("media") if args.len() == 2 => {
+            vec![
+                "quickshell",
+                "-p",
+                &shell,
+                "ipc",
+                "call",
+                "music",
+                "key",
+                &args[1],
+            ]
+        }
         Some("files") => vec!["revive", "app", "files"],
         Some("shot") => return shot(args.get(1).is_some_and(|a| a == "area")),
         Some("keep") => return keep(args.get(1).context("which app?")?),

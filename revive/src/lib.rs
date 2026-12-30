@@ -17,6 +17,7 @@ pub mod init;
 pub mod kit;
 pub mod logo;
 pub mod modules;
+pub mod music;
 pub mod nar;
 pub mod net;
 pub mod other;

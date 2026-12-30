@@ -34,6 +34,19 @@ ShellRoot {
     }
 
     IpcHandler {
+        target: "music"
+        function up(): void {
+            Playing.join();
+        }
+        function key(what: string): void {
+            Playing.press(what);
+        }
+        function show(): void {
+            Playing.show();
+        }
+    }
+
+    IpcHandler {
         target: "addons"
         function set(name: string, on: bool): void {
             Addons.look();

@@ -2,8 +2,8 @@
 //! packages, installing and repairing. Its name decides which part runs.
 
 use revive::{
-    activate, addon, auto, boot, chess, closed, desktop, files, guard, init, kit, modules, net,
-    pkg, preview, repair, screen, setup, splash, sys, term, ui, version,
+    activate, addon, auto, boot, chess, closed, desktop, files, guard, init, kit, modules, music,
+    net, pkg, preview, repair, screen, setup, splash, sys, term, ui, version,
 };
 use std::path::Path;
 
@@ -94,6 +94,9 @@ fn main() {
             Some(("window-picture", [app, title, nth, out])) => {
                 preview::take(app, title, nth.parse().unwrap_or(0), Path::new(out))
             }
+            Some(("music-host", _)) => music::host(),
+            Some(("music-link", _)) => music::link(),
+            Some(("music", r)) => music::command(r),
             Some(("term-host", r)) => term::host(r),
             Some(("choke", r)) => guard::send(r),
             Some(("rescue-start", _)) => init::rescue_start(),

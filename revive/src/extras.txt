@@ -45,7 +45,8 @@
 - telegram-desktop | Telegram
 - element-desktop | Matrix
 
-= Pictures and video | home
+= Music, pictures and video | home
++ revive-music | your songs and internet radio, for our desktop
 - vlc | plays everything
 - mpv | plays everything, small
 - gimp | edit photos
