@@ -72,3 +72,20 @@ export const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) + 0
     assert(sum[1] < 20, "playing at random should rarely win");
     console.log(`Hearts: fine, ${rounds} rounds, all points taken ${moons} times, wins ${wins}, a random player won ${sum[1]} of 100`);
 }
+
+{ // Pinball: 60 games by a simple player, checking that the ball never leaves the table or gets stuck
+    const R = load("pinball.js"), scores = []; let seconds = 0; const all = {};
+    for (let s = 1; s <= 60; s++) {
+        const r = seeded(s), t = R.start(); let time = 0, wait = 0, pull = r(), quiet = 0, before = 0;
+        while (!t.over && time < 1500) {
+            const b = t.ball, low = b.y > 655 && b.y < 712 && b.vy > -50 && b.x < 356, input = { left: low && b.x < 186 && b.x > 120 && r() < 0.8, right: low && b.x >= 186 && b.x < 252 && r() < 0.8, pull: false };
+            if (R.waiting(t)) { wait += 1 / 60; input.pull = wait < 0.1 + pull; } else { wait = 0; pull = r(); }
+            R.step(t, 1 / 60, input); time += 1 / 60; t.events.forEach(e => all[e.what] = (all[e.what] ?? 0) + 1);
+            assert(Number.isFinite(t.ball.x + t.ball.y)); assert(t.ball.x > 8 && t.ball.x < 392 && t.ball.y > 8, `outside: ${t.ball.x} ${t.ball.y}`);
+            quiet = t.score === before && !R.waiting(t) ? quiet + 1 / 60 : 0; before = t.score; assert(quiet < 60, `stuck at ${t.ball.x} ${t.ball.y}`);
+        }
+        assert(t.over, "every game ends"); scores.push(t.score); seconds += time;
+    }
+    for (const w of ["bumper", "sling", "letter", "word", "lane", "times", "hole", "shock", "extra", "saved", "lost"]) assert(all[w] > 0, `${w} never happens`);
+    scores.sort((a, b) => a - b); console.log(`Pinball: fine, ${Math.round(seconds / 60)} s for each game, middle score ${scores[30]}, best ${scores.at(-1)}`, JSON.stringify(all));
+}

@@ -22,4 +22,5 @@ icon("freecell", "".join(small(x, y, 0, s, .58) for x, y, s in ((22, 20, "s"), (
 icon("spider", small(21, 35, -24, back=True) + small(32, 32, 0, back=True) + small(43, 35, 24, "s"), **felt)
 icon("hearts", f'<path transform="translate(12 14) scale(.4)" d="{SUIT["h"]}" fill="#E0493E" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>', "#E8F2F3", "#A3C3C9")
 icon("chess", f'<g transform="translate(9 9) scale(.460)">{inner("chess/wn.svg")}</g>')
+icon("pinball", '<g stroke-linecap="round"><path d="M13 43L29 51" stroke="#8E1C30" stroke-width="9"/><path d="M13 42L29 50" stroke="#F4FAFB" stroke-width="6"/><path d="M51 43L35 51" stroke="#8E1C30" stroke-width="9"/><path d="M51 42L35 50" stroke="#F4FAFB" stroke-width="6"/></g><g transform="translate(18 10) scale(1.350)">' + inner("pinball/ball.svg") + '</g>', "#E8596B", "#6E1638")
 print(len(list(out.iterdir())), "icons")

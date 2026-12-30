@@ -28,6 +28,7 @@ FloatingWindow {
     signal fresh
     signal undo
     signal key(var event)
+    signal keyUp(var event)
 
     function keep(state: var): void {
         saved.kept = state;
@@ -178,6 +179,7 @@ FloatingWindow {
         anchors.topMargin: top.height
         anchors.bottomMargin: foot.height
         focus: true
+        Keys.onReleased: e => me.keyUp(e)
         Keys.onPressed: e => {
             const ctrl = e.modifiers & Qt.ControlModifier;
             if (e.key === Qt.Key_F2 || (ctrl && e.key === Qt.Key_N))

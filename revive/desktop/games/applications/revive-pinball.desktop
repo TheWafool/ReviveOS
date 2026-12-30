@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pinball
+Comment=Our own table, Pulse: spell the word, then hit the hole
+Exec=revive app pinball
+Icon=revive-pinball
+Categories=Game;ArcadeGame;
+Keywords=flipper;ball;arcade;
+StartupWMClass=revive-pinball
