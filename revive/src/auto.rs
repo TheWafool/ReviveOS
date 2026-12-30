@@ -105,22 +105,25 @@ pub fn count_start(root: &Path) -> Result<bool> {
 pub fn started() -> Result<Vec<&'static str>> {
     let root = Path::new("/");
     store::remove(&root.join(STARTS))?;
-    let bad: Vec<&str> = NEEDED
-        .into_iter()
-        .filter(|u| sys::run("systemctl", &["is-active", u]).is_err())
-        .collect();
+    let down = |u: &&str| sys::run("systemctl", &["is-active", u]).is_err();
+    let mut bad: Vec<&str> = NEEDED.into_iter().filter(down).collect();
     let mut note = String::new();
+    // The PC runs, only a part of it does not: that needs no restart. A new system on trial
+    // is not repaired, going back is safer.
+    if !bad.is_empty() && !pending() && !crate::boot::on_trial() {
+        let (done, still) = fix_running(&bad)?;
+        bad = still;
+        if bad.is_empty() && !done.is_empty() {
+            note = report(root, &done)?;
+        }
+    }
     if bad.is_empty() {
         save_good(root)?;
         store::remove(&root.join(FAILED))?;
         if let Some(s) = read_state(root) {
             store::remove(&root.join(STATE))?;
             if !s.changes.is_empty() {
-                note = format!("Revive repaired this PC:\n{}\n", list(&s.changes));
-                write_atomic(
-                    &root.join("var/lib/revive/last-repair.txt"),
-                    note.as_bytes(),
-                )?;
+                note = report(root, &s.changes)?;
             }
         }
     } else if !pending() {
@@ -135,6 +138,21 @@ pub fn started() -> Result<Vec<&'static str>> {
         let _ = sys::run("agetty", &["--reload"]);
     }
     Ok(bad)
+}
+
+/// Keeps what was repaired, for the login screen and the desktop.
+fn report(root: &Path, changes: &[String]) -> Result<String> {
+    let when = sys::run("date", &["+%B %-d, %-I:%M %p"]).unwrap_or_else(|_| pkg::date(now()));
+    let note = format!(
+        "Revive repaired this PC on {}:\n{}\n",
+        when.trim(),
+        list(changes)
+    );
+    write_atomic(
+        &root.join("var/lib/revive/last-repair.txt"),
+        note.as_bytes(),
+    )?;
+    Ok(note)
 }
 
 fn list(items: &[String]) -> String {
@@ -861,6 +879,36 @@ pub fn enter(i: &Installed) -> Result<Vec<sys::Mounted>> {
     Ok(v)
 }
 
+/// Starts the needed parts that are down. Returns those that still do not run.
+fn start_needed() -> Vec<&'static str> {
+    let _ = sys::run("systemctl", &["daemon-reload"]);
+    let _ = sys::run("systemctl", &["reset-failed"]);
+    NEEDED
+        .into_iter()
+        .filter(|u| {
+            sys::run("systemctl", &["is-active", u]).is_err()
+                && sys::run("systemctl", &["restart", u]).is_err()
+        })
+        .collect()
+}
+
+/// Fixes the running system. The settings of what is down come first, because checking all
+/// packages takes minutes on a slow drive. Returns what was done and what still does not run.
+fn fix_running(down: &[&'static str]) -> Result<(Vec<String>, Vec<&'static str>)> {
+    let root = Path::new("/");
+    let mut done = Vec::new();
+    let edited = etc::sync(root)?;
+    for u in down {
+        reset_unit(root, u, &edited, &mut done)?;
+    }
+    let bad = start_needed();
+    if bad.is_empty() {
+        return Ok((done, bad));
+    }
+    done.extend(find_and_fix(&System::new("/"), None, || Ok(Vec::new()))?);
+    Ok((done, start_needed()))
+}
+
 /// Repairs the running system without a restart where that is possible.
 fn live() -> Result<()> {
     if !sys::is_root() {
@@ -872,18 +920,9 @@ fn live() -> Result<()> {
     ui::title("Repair");
     let sys = System::new("/");
     let done = find_and_fix(&sys, None, || Ok(Vec::new()))?;
+    let bad = start_needed();
     for c in &done {
         ui::good(c);
-    }
-    let _ = sys::run("systemctl", &["daemon-reload"]);
-    let _ = sys::run("systemctl", &["reset-failed"]);
-    let mut bad = Vec::new();
-    for u in NEEDED {
-        if sys::run("systemctl", &["is-active", u]).is_err()
-            && sys::run("systemctl", &["restart", u]).is_err()
-        {
-            bad.push(u);
-        }
     }
     store::remove(Path::new("/run/issue.d/revive.issue"))?;
     if bad.is_empty() {

@@ -336,6 +336,33 @@ fn dark() {
     }
 }
 
+/// Says once what Revive repaired on its own.
+fn repaired() -> Result<()> {
+    let Ok(text) = fs::read_to_string("/var/lib/revive/last-repair.txt") else {
+        return Ok(());
+    };
+    let home = std::env::var_os("HOME").context("no home folder")?;
+    let seen = Path::new(&home).join(".local/state/revive/seen-repair");
+    if fs::read_to_string(&seen).is_ok_and(|s| s == text) {
+        return Ok(());
+    }
+    let what: Vec<&str> = text
+        .lines()
+        .skip(1)
+        .map(|l| l.trim_start_matches([' ', '-']))
+        .filter(|l| !l.is_empty())
+        .collect();
+    let status = Command::new("notify-send")
+        .args(["-a", "Revive", "-u", "critical", "-i", "tools", "--"])
+        .args(["Revive repaired this PC", &what.join("\n")])
+        .status()
+        .context("showing the message")?;
+    ensure!(status.success(), "the message could not be shown");
+    fs::create_dir_all(seen.parent().unwrap_or(Path::new("/")))?;
+    fs::write(&seen, text)?;
+    Ok(())
+}
+
 /// Small tasks the desktop's own settings call for.
 pub fn run(args: &[String]) -> Result<()> {
     let shell = format!("{HERE}/shell.qml");
@@ -363,6 +390,7 @@ pub fn run(args: &[String]) -> Result<()> {
                 &args[1],
             ]
         }
+        Some("repaired") => return repaired(),
         Some("files") => vec!["revive", "app", "files"],
         Some("shot") => return shot(args.get(1).is_some_and(|a| a == "area")),
         Some("keep") => return keep(args.get(1).context("which app?")?),

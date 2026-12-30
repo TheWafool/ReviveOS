@@ -17,8 +17,9 @@ There is no download yet. The desktop is an early version.
 - An update that does not start is undone by itself.
 - When memory runs out, greedy background apps are paused, not the desktop. The Pause key (or
   Super+Esc) pauses all apps, a second press closes the greedy ones.
-- It comes with its own light games (chess, Solitaire, pinball, poker and more), file manager,
-  terminal and app store.
+- It comes with its own light games (chess, Solitaire, pinball, poker and more), music player with
+  radio, calculator, Paint, file manager, terminal and app store.
+- The handbook is built in: "Help" in the start menu, or `revive docs`. It works without internet.
 - If the PC does not start, Revive opens, finds the cause, fixes it and restarts to test it.
 
 ## What your PC needs
@@ -37,9 +38,13 @@ There is no download yet. The desktop is an early version.
 
 Secure Boot has to be off for now. Tested in virtual PCs down to 1 GB of RAM. Real PCs are not tested yet.
 
-## Building
+## Documentation
 
-See "Build and test" in `CLAUDE.md`.
+- [First steps](docs/start.md), [software](docs/packages.md), [the desktop](docs/desktop.md)
+- [When the PC is stuck](docs/choke.md), [when something is broken](docs/repair.md)
+- [Servers](docs/server.md)
+- [Writing addons](docs/addons.md), [how it works inside](docs/inside.md)
+- [Changing, building and testing ReviveOS](docs/develop.md)
 
 ## License
 

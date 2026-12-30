@@ -59,6 +59,9 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - `tests/vm.sh` runs invisible VMs. `tests/golden.sh` makes a clean install, `tests/break.sh CASE` breaks a copy (fstab, accounts, systemd, target, hang, disk, network) and checks that it comes back. `tests/wizard.sh DIR VM` installs through the pages and photographs them. `tests/look.sh DIR` photographs the startup. `tests/try.sh` opens a window for the user. `tests/wifi-parts.sh` packs a simulated Wi-Fi router.
 - The private catalog key is `~/.config/reviveos/catalog-key.pem`. Never commit it. Losing it means installed systems accept no more updates.
 
+- Building on ReviveOS: `pkg install revive-devtools` (list in `tools/base.nix`), `tools/setup.sh`, `tools/build.sh`. Nix gets a store of its own there (`tools/own.sh`), because `pkg` deletes what it does not know. The Nixpkgs version is pinned in `tools/nixpkgs.url`.
+- Handbook: `docs/*.md` (`docs.rs`, `help.qml`, `revive docs`); a new chapter goes into both. Keep it right when behavior changes.
+
 ## Open
 - Hosting for updates: none yet, so `server` in `/etc/revive/revive.conf` is empty.
 - Secure Boot signing. It also blocks the in-place installer on most Windows PCs.
@@ -70,7 +73,6 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Build 2:** desktop, own apps, anti-choke daemon and choke key. Plan and order: `docs/build-2.md`.
 - **Build 3** (user's ideas, 2026-12-30): games, music and small apps as groups in the package chooser; `revive-devtools`, one package with everything needed to maintain and build ReviveOS plus its documentation; full (offline) editions for desktop and server. Server netinstall: a "Desktop or server?" question in the same ISO, unless the user wants a separate one. Offline packages must be read from the drive, not loaded into memory with the rescue system.
 - **Repair kit** (built before build 3 at the user's wish): see "Repair kit" below. Microsoft's repair tools cannot be shipped. Still to do: a launcher for Claude on a running Windows PC (needs a Windows Rust target), Codex.
-- **Documentation:** in depth, in `docs/`, shipped with every version and readable offline by people and AI models. Start it in build 2.
 - **Hosting (proposed, not decided):** GitHub Releases in a public repo for our own packages and the signed catalogs. Everything else comes from cache.nixos.org.
 
 ## Desktop: what the user decided (2026-12-30)

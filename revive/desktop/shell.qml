@@ -13,6 +13,13 @@ ShellRoot {
     property string panel
     property string chosen
 
+    // Once the notifications work.
+    Timer {
+        running: true
+        interval: 4000
+        onTriggered: Quickshell.execDetached(["revive", "desk", "repaired"])
+    }
+
     function toggle(what: string): void {
         panel = panel === what ? "" : what;
     }
