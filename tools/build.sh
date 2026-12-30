@@ -21,8 +21,8 @@ for k in $(grep -v '^#' revive/src/keyboards.txt | cut -d'|' -f1); do loadkeys -
 grub=$(jq -r '.tools[0]' "$out/base.json")/lib/grub/i386-pc; rm -rf "$out/bios"; mkdir -p "$out/bios"
 grub-script-check revive/bios.cfg
 tar -C revive --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$out/bios/mem.tar" bios.cfg
-echo 'normal (memdisk)/bios.cfg' > "$out/bios/early.cfg"
 for kind in i386-pc:core.img i386-pc-eltorito:cd.img; do
+  { [ "$kind" = i386-pc:core.img ] || echo 'set disk=cd'; echo 'normal (memdisk)/bios.cfg'; } > "$out/bios/early.cfg"
   grub-mkimage -O "${kind%:*}" -d "$grub" -p / -c "$out/bios/early.cfg" -m "$out/bios/mem.tar" -o "$out/bios/${kind#*:}" \
     biosdisk part_gpt part_msdos fat iso9660 memdisk tar normal test regexp true echo sleep loadenv smbios \
     loopback linux chain halt minicmd ls configfile vbe vga video_bochs video_cirrus all_video

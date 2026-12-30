@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Minesweeper
+Comment=Find all the mines
+Exec=revive app mines
+Icon=revive-mines
+Categories=Game;LogicGame;
+Keywords=mines;puzzle;bomb;
+StartupWMClass=revive-mines
