@@ -30,7 +30,7 @@ The user loves KDE and Windows 7. All artwork is our own: never copy Microsoft's
 - **Lit glass** (`Glow.qml`) only for what is switched on, and for the main button.
 - Lists lie on a dark sheet (`paper`) inside the glass, so text stays easy to read. Text fields are white.
 - Corners: panels 8 px, controls 5, windows 7. The bar goes edge to edge; floating is a choice.
-- The start button is a glass ball with the R and is larger than the bar. Open apps are panes of glass that light up under the mouse. The close button is red.
+- The start button is a glass ball with the R. It and its glow stay inside the bar: nothing may be cut off by the edge of the screen. Open apps are panes of glass that light up under the mouse. The close button is red.
 - Wallpaper: the glossy R on a heartbeat of light (`tools/art/wallpaper.py`). The login screen shows it softened.
 
 ## Motion

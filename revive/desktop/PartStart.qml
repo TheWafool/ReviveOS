@@ -1,13 +1,13 @@
 import QtQuick
 
-// The round start button is larger than the bar and stands out of it.
+// The round start button. Its glow is part of the picture, so all of it fits in the bar.
 Part {
     id: me
-    readonly property real ball: Math.min(bar.look?.height ?? 48, 60) * 1.2
+    readonly property real ball: Math.min(bar.look?.height ?? 46, 60)
 
     label: "Start"
     still: true
-    width: ball - 6 + (words.visible ? words.implicitWidth + 10 : 0)
+    width: ball + (words.visible ? words.implicitWidth + 10 : 0)
     onPressed: bar.toggle("start")
     Label {
         id: words
@@ -18,18 +18,14 @@ Part {
         font.weight: Font.DemiBold
     }
     Image {
-        x: -3
         anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: -2
         source: "orb.svg"
         width: me.ball
         height: me.ball
         sourceSize: Qt.size(width * 2, height * 2)
     }
     Image {
-        x: -3
         anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: -2
         source: "orb-hover.svg"
         width: me.ball
         height: me.ball
