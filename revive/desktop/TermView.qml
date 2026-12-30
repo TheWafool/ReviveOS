@@ -28,8 +28,12 @@ FocusScope {
     onColumnsChanged: fit.restart()
     onLinesChanged: fit.restart()
 
+    // What was typed while the clipboard was still being read comes after the pasted text.
+    property var held: []
     function tell(v: var): void {
-        if (host.running)
+        if (clip.running && !v.ok && v.paste === undefined)
+            held.push(v);
+        else if (host.running)
             host.write(JSON.stringify(v) + "\n");
     }
     function copy(): void {
@@ -81,6 +85,12 @@ FocusScope {
                 me.tell({
                     paste: text
                 })
+        }
+        onRunningChanged: if (!running) {
+            const all = me.held;
+            me.held = [];
+            for (const v of all)
+                me.tell(v);
         }
     }
     function hear(v: var): void {
