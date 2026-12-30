@@ -1,7 +1,7 @@
 //! The desktop: its files, services, login screen and session. The parts we did not write
 //! come from Nixpkgs as one package; ours are in revive/desktop and travel in this program.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt;
@@ -130,15 +130,37 @@ pub fn add_units(run: &Path) -> Result<()> {
 
 /// Starts the desktop for the user who just logged in.
 pub fn session() -> Result<()> {
-    let e = Command::new("labwc")
+    let done = Command::new("labwc")
         .args(["-m", "-C", &format!("{HERE}/labwc")])
         .env("XDG_CURRENT_DESKTOP", "Revive:wlroots")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("QS_ICON_THEME", "breeze-dark")
         .env("QT_QPA_PLATFORM", "wayland;xcb")
         .env("NIXOS_OZONE_WL", "1")
-        .exec();
-    Err(e).context("starting the desktop")
+        .status()
+        .context("starting the desktop")?;
+    let _ = Command::new("systemctl")
+        .args(["--user", "stop", "labwc-session.target"])
+        .status();
+    ensure!(done.success(), "the desktop ended with an error");
+    Ok(())
+}
+
+/// Tells background services, such as file choosers, that the desktop is up and where.
+fn announce() {
+    let names = [
+        "import-environment",
+        "WAYLAND_DISPLAY",
+        "DISPLAY",
+        "XDG_CURRENT_DESKTOP",
+        "XDG_SESSION_TYPE",
+    ];
+    for args in [
+        names.as_slice(),
+        &["start", "--no-block", "labwc-session.target"],
+    ] {
+        let _ = Command::new("systemctl").arg("--user").args(args).status();
+    }
 }
 
 /// Small tasks the desktop's own settings call for.
@@ -147,7 +169,10 @@ pub fn run(args: &[String]) -> Result<()> {
     let login = format!("{HERE}/login.qml");
     let unit;
     let words: Vec<&str> = match args.first().map(String::as_str) {
-        Some("shell") => vec!["quickshell", "-p", &shell],
+        Some("shell") => {
+            announce();
+            vec!["quickshell", "-p", &shell]
+        }
         Some("login") => vec!["quickshell", "-p", &login],
         Some("start") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "toggle"],
         // Every app gets a group of its own, so the guard can hold a greedy one back.

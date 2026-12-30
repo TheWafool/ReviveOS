@@ -63,6 +63,9 @@ ShellRoot {
             root.failed("Wrong password.");
         }
         function onError(error): void {
+            // After a wrong password there is nothing left to cancel, which is an error too.
+            if (!root.busy)
+                return;
             root.failed("Login did not work: " + error);
         }
         function onReadyToLaunch(): void {
