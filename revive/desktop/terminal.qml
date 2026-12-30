@@ -16,7 +16,7 @@ ShellRoot {
         property int rung: -1
         title: views.itemAt(now)?.view.title || "Terminal"
         implicitWidth: 860
-        implicitHeight: 540
+        implicitHeight: 580
         color: "#11191C"
 
         function add(): void {
