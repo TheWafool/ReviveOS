@@ -84,15 +84,23 @@ ShellRoot {
             onExited: {
                 stdinEnabled = true;
                 win.waves = [];
+                // The list still has the length from the start.
+                files.folder = "";
+                files.folder = "file://" + win.dir;
             }
         }
         Process {
             id: player
             onExited: win.heard = ""
         }
+        // A folder that does not exist yet would never be looked at again.
+        Process {
+            running: true
+            command: ["mkdir", "-p", win.dir]
+            onExited: files.folder = "file://" + win.dir
+        }
         FolderListModel {
             id: files
-            folder: "file://" + win.dir
             nameFilters: ["*.wav"]
             showDirs: false
             sortField: FolderListModel.Time

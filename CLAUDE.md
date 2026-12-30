@@ -16,9 +16,10 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Look:** `design-system/MASTER.md`: dark teal; flat on the text screen, glass on the desktop. Our own artwork. Default layout: one bottom taskbar.
 - **Kernel versions:** current stable (7.3.x on 2026-12-29) for the system, current long-term (6.18.x) for rescue. Move to a new series only after a few point releases.
 - **Own apps** (Rust and QML, one shared look and settings system): Files, Terminal, Control Center, Monitor (choke controls), Store, Revive (repair), and later Agent, a light coding harness. Never swap a planned app of our own for a ready-made one without asking. foot stays as the fallback terminal (Super+Shift+Enter).
-- **Music and radio:** one offline-first app with a taskbar mini player and reserved RAM. `mus-cli` is an optional downloads add-on.
+- **Music and radio** (`music.rs`, `music.qml`, package `revive-music`): a service of about 5 MB plays, `pw-cat` makes the sound; window and taskbar talk to it over a socket. It has memory of its own in `session.slice`, so the guard never pauses it. Stations come from radio-browser.info (public domain; it asks for a program name, a random server and a click report). `mus-cli` is an optional downloads add-on.
 - **Games** (offline, no ads or accounts, about 50 MB RAM each), all written new: chess, Solitaire, FreeCell, Spider, Hearts, Minesweeper, pinball (own table "Pulse"), blackjack and poker (play chips only, user 2026-12-30). They are part of our program; the package `revive-games` only makes them appear. Never ship Space Cadet's art or sound.
-- **Small apps:** paint, sticky notes, sound recorder, calculator, desktop gadgets.
+- **Small apps** (package `revive-accessories`): calculator (`rules/calc.js`), Paint (`paint.qml`, fill in `fill.rs`), sound recorder (`record.rs`). Sticky notes are a desktop widget.
+- Our own optional apps are in the program; their packages only make them appear (`desktop::CHOICES`). `version.rs` writes `mimeinfo.cache`, so installed apps open the files they know.
 - Games and media are an installer checkbox, so the ISO stays small.
 - Other apps: extension first, small patch second. Never fork a browser.
 - **Rollout:** a VM until it runs Steam, Vinegar and Claude Code, then a separate drive. Keep CachyOS until then.
@@ -49,6 +50,8 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - Kit: `tests/kit.sh source|make|start` (virtual sticks), `tests/repair-others.sh arch|debian|windows` (breaks and repairs real systems), `tests/kit-ai.py` (looks for traces), `tests/tool.sh` (only the program). `CACHE=unsafe` makes throwaway VMs much faster. `tests/watch.py VM...` shows running VMs live for the user.
 - `tests/update.sh VM` updates a running test PC to the current code. `tests/mirror.py` keeps downloads for tests (`mirror =` in revive.conf). `tests/mouse.py` uses the mouse (exact coordinates, 1280x800). `tools/art/wallpaper.py` draws the wallpaper; icons for built-in apps are in `revive/desktop/data/icons`.
 - `tools/store-data.py DIR` makes `store.jsonl` (descriptions, pictures, ratings from Flathub and ODRS), which the catalog build needs.
+- `node tests/games/calc.mjs` checks the calculator. `SOUND=FILE.wav tests/vm.sh start NAME disk` gives a test PC a sound card and records what it plays.
+- QML's JavaScript lacks `trimStart`, `??=` and `||=`; its canvas ignores `putImageData` (use `drawImage`) and remembers pictures by name.
 - Games: `node tests/games/rules.mjs` plays thousands of games; `cargo test --release levels_differ -- --ignored` lets the chess levels play each other. Art: `tools/art/cards.py`, `chess.py`, `pinball.mjs`, `game-icons.py`.
 - `BIOS=1 DISK=ide-hd tests/vm.sh start NAME iso` is a PC without UEFI; `MEM=1024` a small one.
 - `tests/desk.sh VM` logs in to the desktop of a running test PC.
@@ -80,7 +83,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 ## Status
 - Build 1 (terminal system) works in VMs, 2026-12-29. Real hardware is untested. PCs without UEFI: install, start, going back and repair work in VMs (2026-12-30, down to 1 GB of RAM); starting from a USB stick there is untested.
 - Build 2, step 1 (new Revive look, installer, fish): works in VMs, 2026-12-30. Steps 2 to 4 (graphics, sound, login screen, guard with choke key, first desktop) run in a VM: `pkg install revive-desktop`. Tested there by mouse: start menu, right-click menus, calendar, quick settings, minimizing, and the taskbar editor (drag in, drag off, undo, ready-made bars). Idle memory with the desktop: about 500 MB in total (2026-12-30, VM). Files, Terminal and a store with pictures, ratings and Flathub are built.
-- Build 3: the games are done and were played in a VM, 2026-12-30.
+- Build 3: games, music and radio, and the small apps are done and were used in a VM, 2026-12-30. Next: `revive-devtools`, documentation, offline editions.
 - Repair kit, 2026-12-29: in VMs it starts through Ventoy, installs Home and Server, and repairs a broken Arch, Debian and Windows 10 (boot files). Not tested: a real PC, logging in to Claude, Windows password and registry repair, copying a failing drive, finding deleted files.
 - Anti-choke experiment: passed (`experiments/anti-choke/`).
 - Steam and Roblox Studio (Vinegar) reach their login screens from Nixpkgs (`experiments/nix-apps/`). GPUs need `/run/opengl-driver` to link to Nix's Mesa.
