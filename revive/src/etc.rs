@@ -277,6 +277,21 @@ pub fn add_units(run: &Path) -> Result<()> {
         "revive-boot-ok.service",
         "[Unit]\nDescription=Check that this start worked\nAfter=dbus.service systemd-logind.service NetworkManager.service\nRequires=dbus.service systemd-logind.service\nBefore=boot-complete.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/run/current-system/bin/revive boot-ok\n",
     )?;
+    // A new system that ends in emergency mode, or is not up after 5 minutes, goes back too.
+    for shell in ["emergency", "rescue"] {
+        write(
+            &format!("{shell}.service.d/revive.conf"),
+            "[Service]\nExecStartPre=-/run/current-system/bin/revive trial-failed\n",
+        )?;
+    }
+    write(
+        "revive-trial.service",
+        "[Unit]\nDescription=Go back if a new system does not work\n\n[Service]\nType=oneshot\nExecStart=/run/current-system/bin/revive trial-failed\n",
+    )?;
+    write(
+        "revive-trial.timer",
+        "[Unit]\nDescription=Time limit for the first start of a new system\nDefaultDependencies=no\n\n[Timer]\nOnBootSec=5min\nAccuracySec=5s\n",
+    )?;
     write(
         "NetworkManager.service.d/revive.conf",
         "[Unit]\nWants=dbus.service\n",
@@ -308,6 +323,11 @@ pub fn add_units(run: &Path) -> Result<()> {
         }
         Ok(symlink(format!("/run/systemd/system/{of}"), link)?)
     };
+    want(
+        "sysinit.target.wants",
+        "revive-trial.timer",
+        "revive-trial.timer",
+    )?;
     want("getty.target.wants", "getty@tty1.service", "getty@.service")?;
     want("sockets.target.wants", "dbus.socket", "dbus.socket")?;
     want(

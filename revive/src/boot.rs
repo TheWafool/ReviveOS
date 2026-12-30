@@ -481,6 +481,38 @@ impl Boot<'_> {
     }
 }
 
+/// True while a new system has not proven yet that it starts. The boot menu counts its
+/// attempts and goes back to the last good system after three, so just restarting is right.
+pub fn on_trial() -> bool {
+    let dir = Path::new("/sys/firmware/efi/efivars");
+    let _ = fs::read_dir(dir).map(|mut d| {
+        if d.next().is_none() {
+            let _ = sys::mount("efivarfs", dir, "efivarfs", 0, "");
+        }
+    });
+    dir.join(format!("LoaderBootCountPath-{LOADER_GUID}"))
+        .exists()
+        && !Path::new("/run/revive-started").exists()
+}
+
+/// What to do when the system cannot start: the previous system or the rescue system.
+pub fn give_up() {
+    let wait = if on_trial() {
+        eprintln!("This new system is not working. Restarting to go back to the last good one.");
+        4
+    } else {
+        match next_start(RESCUE) {
+            Ok(()) => eprintln!("Starting the Revive rescue system in 10 seconds."),
+            Err(e) => {
+                eprintln!("Restarting in 10 seconds. Choose Revive in the boot menu. ({e:#})")
+            }
+        }
+        10
+    };
+    std::thread::sleep(std::time::Duration::from_secs(wait));
+    let _ = sys::reboot(false);
+}
+
 /// Asks the boot menu to start one entry once, at the next start.
 pub fn next_start(entry: &str) -> Result<()> {
     let dir = Path::new("/sys/firmware/efi/efivars");

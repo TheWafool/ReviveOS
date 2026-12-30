@@ -38,12 +38,7 @@ pub fn run() -> ! {
         eprintln!("This is the rescue system itself. Try writing the USB drive again.");
         std::thread::sleep(Duration::from_secs(3600));
     }
-    match boot::next_start(boot::RESCUE) {
-        Ok(()) => eprintln!("Starting the Revive rescue system in 10 seconds."),
-        Err(e) => eprintln!("Restarting in 10 seconds. Choose Revive in the boot menu. ({e:#})"),
-    }
-    std::thread::sleep(Duration::from_secs(10));
-    let _ = sys::reboot(false);
+    boot::give_up();
     loop {
         std::thread::sleep(Duration::from_secs(3600));
     }
@@ -269,8 +264,6 @@ pub fn activate_boot(number: u32) -> ! {
     let systemd = "/run/current-system/systemd/lib/systemd/systemd";
     let e = Command::new(systemd).env_clear().exec();
     eprintln!("starting systemd: {e}");
-    let _ = boot::next_start(boot::RESCUE);
-    std::thread::sleep(Duration::from_secs(10));
-    let _ = sys::reboot(false);
+    boot::give_up();
     std::process::exit(1)
 }

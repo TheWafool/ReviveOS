@@ -242,6 +242,7 @@ pub fn boot_ok() -> Result<()> {
         sys::run("systemctl", &["is-active", unit])
             .with_context(|| format!("{unit} is not running"))?;
     }
+    fs::write("/run/revive-started", "")?;
     Ok(())
 }
 

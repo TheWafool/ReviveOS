@@ -211,6 +211,10 @@ pub fn fix_boot() -> Result<()> {
         if in_rescue() {
             match disks::rescue_image().and_then(|i| boot.install_rescue(&i)) {
                 Ok(()) => ui::good("Revive is on the disk."),
+                // Started from this disk, so it is there and works.
+                Err(_) if boot.esp.join("EFI/Linux").join(boot::RESCUE).exists() => {
+                    ui::good("Revive is on the disk.")
+                }
                 Err(e) => ui::warn(&format!("Revive was not copied to the disk: {e:#}")),
             }
             if let Some(p) = mounted_device(&boot.esp)
@@ -325,9 +329,17 @@ pub fn check() -> Result<()> {
         let mut st = Store::open(root)?;
         let wanted = st.closure(sys.list()?.iter().flat_map(Version::paths));
         let broken = st.damaged(&wanted)?;
+        // Last, because rebuilding a version needs its packages.
+        let folders = || -> Result<()> {
+            for v in sys.list()?.iter().filter(|v| !sys.intact(v)) {
+                sys.create(v, &std::env::current_exe()?)?;
+                ui::good(&format!("Version {} was damaged and is rebuilt.", v.number));
+            }
+            Ok(())
+        };
         if broken.is_empty() {
             ui::good(&format!("All {} packages are intact.", wanted.len()));
-            return Ok(());
+            return folders();
         }
         ui::warn(&format!("{} damaged or missing packages:", broken.len()));
         for b in broken.iter().take(10) {
@@ -346,7 +358,7 @@ pub fn check() -> Result<()> {
         }
         if lost.is_empty() {
             ui::good("All of them were downloaded again.");
-            return Ok(());
+            return folders();
         }
         bail!(
             "could not repair:\n  {}\nIf these belong to an app, remove it and install it again",

@@ -213,8 +213,41 @@ impl System {
         }
         write_atomic(&tmp.join("version.json"), &serde_json::to_vec_pretty(v)?)?;
         store::sync(&tmp)?;
-        fs::rename(&tmp, self.dir(v.number))?;
-        store::sync(&self.versions())
+        let dir = self.dir(v.number);
+        let old = self.versions().join(format!("{}.old", v.number));
+        store::remove(&old)?;
+        if dir.exists() {
+            fs::rename(&dir, &old)?;
+        }
+        fs::rename(&tmp, &dir)?;
+        store::sync(&self.versions())?;
+        store::remove(&old)
+    }
+
+    /// Whether a version's folder still has the parts needed to start.
+    pub fn intact(&self, v: &Version) -> bool {
+        let dir = self.dir(v.number);
+        let links = [
+            ("systemd", &v.base.systemd),
+            ("kernel", &v.base.kernel),
+            ("kernel-modules", &v.base.modules),
+            ("glibc", &v.base.glibc),
+            ("tzdata", &v.base.tzdata),
+            ("cacert", &v.base.cacert),
+        ];
+        let there = |p: &str| fs::symlink_metadata(dir.join(p)).is_ok();
+        links
+            .iter()
+            .all(|(n, to)| fs::read_link(dir.join(n)).is_ok_and(|l| l == Path::new(to)))
+            && [
+                "sw/bin/bash",
+                "sw/bin/login",
+                "sw/share",
+                "run/systemd/system/getty.target.wants",
+            ]
+            .iter()
+            .all(|p| there(p))
+            && fs::metadata(dir.join("bin/revive")).is_ok_and(|m| m.len() > 1 << 20)
     }
 
     fn at(&self, logical: &Path) -> PathBuf {
