@@ -86,7 +86,7 @@ PanelWindow {
         left: true
         right: true
     }
-    color: "#66041014"
+    color: "#80060C0E"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -112,14 +112,13 @@ PanelWindow {
         }
     }
 
-    component Side: Rectangle {
+    readonly property bool top_: look.place === "top"
+    component Side: Glass {
+        area: Qt.size(me.width, me.height)
+        cover: 0.8
         y: me.look.place === "top" ? Settings.height + 2 * Theme.gap + me.gap : Theme.gap
         width: Math.min(360, (me.width - 3 * Theme.gap) / 2)
         height: me.height - Settings.height - me.gap - 3 * Theme.gap
-        radius: Theme.round
-        color: Theme.panel
-        border.color: Theme.edge
-        clip: true
         MouseArea {
             anchors.fill: parent
         }
@@ -149,7 +148,7 @@ PanelWindow {
             width: parent.width - 32
             height: 40
             radius: Theme.control
-            color: Theme.raised
+            color: Theme.sunken
             Symbol {
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
@@ -223,7 +222,7 @@ PanelWindow {
                     width: parent.width - 16
                     height: 54
                     radius: 8
-                    color: Theme.panel
+                    color: Theme.sunken
                     clip: true
                     Loader {
                         id: sample
@@ -270,7 +269,7 @@ PanelWindow {
                     width: 22
                     height: 22
                     radius: 11
-                    color: Theme.main
+                    gradient: Glow {}
                     Label {
                         anchors.centerIn: parent
                         text: card.count
@@ -572,7 +571,7 @@ PanelWindow {
         width: Math.max(ghostName.implicitWidth + 28, 60)
         height: 40
         radius: Theme.control
-        color: Theme.main
+        gradient: Glow {}
         Label {
             id: ghostName
             anchors.centerIn: parent

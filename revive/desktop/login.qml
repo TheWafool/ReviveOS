@@ -97,69 +97,154 @@ ShellRoot {
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: first ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-            color: Theme.teal
+            color: Theme.base
+
+            Image {
+                anchors.fill: parent
+                source: "wallpaper.jpg"
+                fillMode: Image.PreserveAspectCrop
+            }
+            // Darker towards the edges, so the text is easy to read.
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: "#70060C0E"
+                    }
+                    GradientStop {
+                        position: 0.45
+                        color: "#20060C0E"
+                    }
+                    GradientStop {
+                        position: 1
+                        color: "#B0060C0E"
+                    }
+                }
+            }
 
             Item {
                 id: page
 
                 visible: win.first
                 anchors.fill: parent
-                anchors.margins: Math.round(parent.height * 0.08)
-
-                Image {
-                    anchors.right: parent.right
-                    source: "logo.svg"
-                    height: Math.round(page.height * 0.17)
-                    width: height * 116 / 44
-                    sourceSize: Qt.size(width, height)
-                }
-                Column {
-                    Label {
-                        text: Qt.formatTime(clock.date, "h:mm AP")
-                        font.pixelSize: Math.round(page.height * 0.2)
-                        font.weight: Font.DemiBold
-                        lineHeight: 0.9
+                opacity: 0
+                Component.onCompleted: opacity = 1
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 350
                     }
+                }
+
+                Column {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.round(parent.height * 0.11)
                     Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
                         text: Qt.formatDate(clock.date, "dddd, MMMM d")
-                        font.pixelSize: Math.round(page.height * 0.036)
-                        color: Theme.mist
+                        font.pixelSize: Math.round(page.height * 0.028)
+                        font.weight: Font.Medium
+                        opacity: 0.85
+                    }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: Qt.formatTime(clock.date, "h:mm AP").replace(/ .*/, "")
+                        font.pixelSize: Math.round(page.height * 0.155)
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: -2
+                        lineHeight: 0.95
                     }
                 }
                 Column {
-                    anchors.bottom: parent.bottom
-                    spacing: 16
-                    width: 420
+                    id: who
+                    property real shake: 0
+                    x: (parent.width - width) / 2 + shake
+                    y: Math.round(parent.height * 0.58)
+                    width: 320
+                    spacing: 14
 
+                    SequentialAnimation {
+                        id: no
+                        loops: 2
+                        NumberAnimation {
+                            target: who
+                            property: "shake"
+                            to: 10
+                            duration: 55
+                        }
+                        NumberAnimation {
+                            target: who
+                            property: "shake"
+                            to: -10
+                            duration: 90
+                        }
+                        NumberAnimation {
+                            target: who
+                            property: "shake"
+                            to: 0
+                            duration: 55
+                        }
+                    }
                     Row {
-                        spacing: 8
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 28
                         Repeater {
                             model: root.people
-                            Press {
+                            Column {
+                                id: face
                                 required property var modelData
                                 required property int index
-                                text: modelData.full
-                                on: index === root.chosen
-                                back: Theme.well
-                                onPressed: {
-                                    root.chosen = index;
-                                    root.note = "";
-                                    field.forceActiveFocus();
+                                readonly property bool on: index === root.chosen
+                                spacing: 10
+                                opacity: on ? 1 : 0.5
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 84
+                                    height: 84
+                                    radius: 42
+                                    gradient: Glow {}
+                                    border.width: 2
+                                    border.color: "#60FFFFFF"
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: face.modelData.full.charAt(0).toUpperCase()
+                                        font.pixelSize: 36
+                                        font.weight: Font.DemiBold
+                                        color: Theme.ink
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            root.chosen = face.index;
+                                            root.note = "";
+                                            field.forceActiveFocus();
+                                        }
+                                    }
+                                }
+                                Label {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: face.modelData.full
+                                    font.pixelSize: 20
+                                    font.weight: Font.DemiBold
                                 }
                             }
                         }
                     }
-                    Rectangle {
+                    Item {
                         width: parent.width
-                        height: 48
-                        radius: Theme.control
-                        color: Theme.ink
-
+                        height: 46
+                        Glass {
+                            anchors.fill: parent
+                            radius: 23
+                            cover: 0.45
+                            area: Qt.size(page.width, page.height)
+                            origin: Qt.point(who.x, who.y + parent.y)
+                        }
                         TextInput {
                             id: field
                             anchors.fill: parent
-                            anchors.leftMargin: 16
-                            anchors.rightMargin: 100
+                            anchors.leftMargin: 20
+                            anchors.rightMargin: 52
                             verticalAlignment: TextInput.AlignVCenter
                             echoMode: TextInput.Password
                             passwordCharacter: "•"
@@ -169,7 +254,7 @@ ShellRoot {
                             color: Theme.white
                             selectionColor: Theme.main
                             font.family: Theme.font
-                            font.pixelSize: 18
+                            font.pixelSize: 16
                             Accessible.name: "Password"
                             onAccepted: root.enter(text)
                             onTextEdited: root.note = ""
@@ -178,42 +263,73 @@ ShellRoot {
                             Label {
                                 anchors.fill: parent
                                 visible: field.text === ""
-                                text: "Password"
-                                color: Theme.mist
-                                font.pixelSize: 18
+                                text: root.busy ? "One moment" : "Password"
+                                color: "#C8D2D5"
+                                font.pixelSize: 16
                             }
                             Connections {
                                 target: root
                                 function onAgain(): void {
                                     field.text = "";
                                     field.forceActiveFocus();
+                                    no.restart();
                                 }
                             }
                         }
-                        Press {
+                        Rectangle {
                             anchors.right: parent.right
-                            anchors.margins: 6
+                            anchors.rightMargin: 5
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.busy ? "Wait" : "Log in"
-                            on: true
-                            onPressed: root.enter(field.text)
+                            width: 36
+                            height: 36
+                            radius: 18
+                            opacity: field.text === "" ? 0.35 : 1
+                            gradient: Glow {}
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Log in"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "→"
+                                font.family: Theme.font
+                                font.pixelSize: 20
+                                font.weight: Font.Bold
+                                color: Theme.ink
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: root.enter(field.text)
+                            }
                         }
                     }
                     Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
                         text: root.note || " "
                         color: Theme.amber
+                        font.weight: Font.Medium
                     }
+                }
+                Image {
+                    x: 28
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 26
+                    source: "start.svg"
+                    height: 30
+                    width: 27
+                    sourceSize: Qt.size(54, 60)
                 }
                 Row {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    spacing: 8
-                    Press {
-                        text: "Restart"
+                    anchors.margins: 22
+                    spacing: 6
+                    Round {
+                        name: "system-reboot"
+                        label: "Restart"
                         onPressed: Quickshell.execDetached(["systemctl", "reboot"])
                     }
-                    Press {
-                        text: "Shut down"
+                    Round {
+                        name: "system-shutdown"
+                        label: "Shut down"
                         onPressed: Quickshell.execDetached(["systemctl", "poweroff"])
                     }
                 }

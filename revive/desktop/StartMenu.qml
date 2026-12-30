@@ -49,9 +49,9 @@ Popup {
         width: parent.width - 32
         height: 44
         radius: Theme.control
-        color: Theme.raised
+        color: Theme.sunken
         border.width: 1
-        border.color: field.activeFocus ? Theme.pulse : "transparent"
+        border.color: field.activeFocus ? Theme.pulse : Theme.edge
 
         Symbol {
             x: 14
@@ -222,7 +222,7 @@ Popup {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 60
-        color: Theme.ink
+        color: "#30000000"
         bottomLeftRadius: Theme.round
         bottomRightRadius: Theme.round
 
@@ -233,9 +233,10 @@ Popup {
             width: 34
             height: 34
             radius: 17
-            color: Theme.pulse
+            gradient: Glow {}
             Label {
                 anchors.centerIn: parent
+                color: Theme.ink
                 text: (Quickshell.env("USER") ?? "?").charAt(0).toUpperCase()
                 font.weight: Font.DemiBold
             }

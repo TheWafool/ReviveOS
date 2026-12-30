@@ -34,6 +34,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Installer data:** `extras.txt` (package groups) and `keyboards.txt`. Fish becomes the login shell when it is ticked; if a login shell's package goes away, that user gets Bash.
 
 ## Build and test
+- `tests/update.sh VM` updates a running test PC to the current code. `tests/mirror.py` keeps downloads for tests (`mirror =` in revive.conf). `tests/mouse.py` moves the mouse.
 - `tools/make-catalog.sh` (package list), then `tools/build.sh` (`FAST=1` for a quick, larger ISO). Output: `~/.cache/reviveos/out`. `tools/quick.sh VM` swaps only the program into a running VM.
 - `tests/vm.sh` runs invisible VMs. `tests/golden.sh` makes a clean install, `tests/break.sh CASE` breaks a copy (fstab, accounts, systemd, target, hang, disk, network) and checks that it comes back. `tests/wizard.sh DIR VM` installs through the pages and photographs them. `tests/look.sh DIR` photographs the startup. `tests/try.sh` opens a window for the user. `tests/wifi-parts.sh` packs a simulated Wi-Fi router.
 - The private catalog key is `~/.config/reviveos/catalog-key.pem`. Never commit it. Losing it means installed systems accept no more updates.
@@ -53,8 +54,15 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - **Documentation:** in depth, in `docs/`, shipped with every version and readable offline by people and AI models. Start it in build 2.
 - **Hosting (proposed, not decided):** GitHub Releases in a public repo for our own packages and the signed catalogs. Everything else comes from cache.nixos.org.
 
+## Desktop: what the user decided (2026-12-30)
+- Bottom bar like KDE's; the desktop switcher is not on it by default. Everything on it is a movable widget with its own settings, changed in a real editor (`Editor.qml`), not a list of switches.
+- **Addons:** folders with an info file and `main.lua`; Lua, not a language of our own. An addon can bring widgets, panels, shortcuts, search results, background jobs and settings. Each runs as its own limited process, so it can never freeze the desktop. One documentation page for people and agents, `revive addon new NAME`. Not built yet.
+- **Look is open.** Rejected so far: flat teal on teal ("too flat", "tech demo"), and frosted panels on a glossy 3D wave wallpaper with a centered clock ("very ai-designed"). Ask for references before designing again.
+- **Website:** GitHub Pages at thewafool.github.io/ReviveOS with downloads and a donate button (Cash App, $cashtag still needed). Never publish the credit union account number. Not built yet.
+- Repo: github.com/TheWafool/ReviveOS, public. Commit only with the GitHub noreply address, which is set in this repo.
+
 ## Status
 - Build 1 (terminal system) works in VMs, 2026-12-29. Real hardware is untested.
-- Build 2, step 1 (new Revive look, installer, fish): works in VMs, 2026-12-30. Next: step 2, graphics and sound.
+- Build 2, step 1 (new Revive look, installer, fish): works in VMs, 2026-12-30. Steps 2 to 4 (graphics, sound, login screen, guard with choke key, first desktop) run in a VM: `pkg install revive-desktop`. The new editor and the latest look were only photographed on the host.
 - Anti-choke experiment: passed (`experiments/anti-choke/`).
 - Steam and Roblox Studio (Vinegar) reach their login screens from Nixpkgs (`experiments/nix-apps/`). GPUs need `/run/opengl-driver` to link to Nix's Mesa.

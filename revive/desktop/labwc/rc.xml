@@ -7,9 +7,9 @@
     <cornerRadius>12</cornerRadius>
     <dropShadows>yes</dropShadows>
     <titlebar><layout>:iconify,max,close</layout></titlebar>
-    <font place="ActiveWindow"><name>Atkinson Hyperlegible Next</name><size>11</size><weight>semibold</weight></font>
-    <font place="InactiveWindow"><name>Atkinson Hyperlegible Next</name><size>11</size><weight>semibold</weight></font>
-    <font place="OnScreenDisplay"><name>Atkinson Hyperlegible Next</name><size>12</size></font>
+    <font place="ActiveWindow"><name>Figtree</name><size>11</size><weight>medium</weight></font>
+    <font place="InactiveWindow"><name>Figtree</name><size>11</size><weight>medium</weight></font>
+    <font place="OnScreenDisplay"><name>Figtree</name><size>12</size></font>
   </theme>
   <desktops number="4"><popupTime>0</popupTime><prefix></prefix></desktops>
   <snapping><range>12</range><topMaximize>yes</topMaximize><overlay enabled="yes"/></snapping>

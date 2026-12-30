@@ -13,9 +13,10 @@ Rectangle {
     height: 64
     radius: Theme.control
     color: on ? Theme.main : mouse.containsMouse ? Theme.hover : Theme.raised
+    gradient: on ? glow : null
     activeFocusOnTab: true
-    border.width: activeFocus ? 2 : 0
-    border.color: Theme.light
+    border.width: 1
+    border.color: activeFocus ? Theme.light : on ? "#50FFFFFF" : Theme.edge
     Accessible.role: Accessible.CheckBox
     Accessible.name: name
     Accessible.checked: on
@@ -27,7 +28,7 @@ Rectangle {
         width: 38
         height: 38
         radius: 19
-        color: me.on ? Theme.ink : Theme.panel
+        color: me.on ? "#30000000" : Theme.raised
         Symbol {
             anchors.centerIn: parent
             name: me.icon
@@ -49,6 +50,9 @@ Rectangle {
             font.pixelSize: Theme.small
             color: me.on ? Theme.ink : Theme.mist
         }
+    }
+    Glow {
+        id: glow
     }
     MouseArea {
         id: mouse

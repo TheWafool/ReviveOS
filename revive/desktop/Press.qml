@@ -17,12 +17,18 @@ Rectangle {
     implicitHeight: 36
     radius: Theme.control
     color: on ? Theme.main : mouse.containsMouse || activeFocus ? Theme.hover : back
+    gradient: on ? glow : null
+    border.width: on || activeFocus ? 1 : 0
+    border.color: activeFocus ? Theme.light : "#40FFFFFF"
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: text
     Keys.onReturnPressed: pressed()
     Keys.onSpacePressed: pressed()
 
+    Glow {
+        id: glow
+    }
     Row {
         id: row
         anchors.centerIn: parent
@@ -43,6 +49,7 @@ Rectangle {
             width: Math.min(implicitWidth, me.width - (me.icon !== "" ? me.picture + 24 : 16))
             text: me.text
             color: me.ink
+            font.weight: Font.Medium
         }
     }
     MouseArea {

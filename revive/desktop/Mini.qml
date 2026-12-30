@@ -30,7 +30,7 @@ Rectangle {
         width: parent.width - 16
         height: 44
         radius: 5
-        color: Theme.teal
+        color: "#17414B"
         border.color: Theme.edge
         clip: true
         // A window, where hiding is about windows.
@@ -41,7 +41,7 @@ Rectangle {
             width: me.full.hide === "maximized" ? parent.width : parent.width - 32
             height: me.full.hide === "maximized" ? parent.height : parent.height - 11
             radius: 3
-            color: Theme.hover
+            color: "#5C7F88"
             z: me.full.hide === "under" ? 2 : 0
         }
         Rectangle {

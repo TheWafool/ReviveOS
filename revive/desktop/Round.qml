@@ -24,6 +24,11 @@ Rectangle {
         name: me.name
         size: me.picture
     }
+    Behavior on color {
+        ColorAnimation {
+            duration: Theme.quick
+        }
+    }
     MouseArea {
         id: mouse
         anchors.fill: parent

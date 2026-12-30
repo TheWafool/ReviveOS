@@ -33,19 +33,17 @@ Scope {
                 bottom: true
             }
             margins {
-                right: Theme.gap
-                bottom: Theme.gap
+                right: Theme.gap - 20
+                bottom: Theme.gap - 20
             }
-            implicitWidth: 440
-            implicitHeight: box.implicitHeight + 32
+            implicitWidth: 480
+            implicitHeight: box.implicitHeight + 72
             color: "transparent"
             WlrLayershell.layer: WlrLayer.Overlay
 
-            Rectangle {
+            Glass {
                 anchors.fill: parent
-                radius: Theme.round
-                color: Theme.panel
-                border.color: Theme.edge
+                anchors.margins: 20
 
                 Column {
                     id: box

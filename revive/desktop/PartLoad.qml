@@ -112,7 +112,7 @@ Part {
                     anchors.bottom: parent.bottom
                     width: 3
                     height: parent.height * bar.it[1]
-                    color: Theme.hover
+                    color: "#40FFFFFF"
                 }
                 Rectangle {
                     visible: me.opts.cpu

@@ -56,18 +56,19 @@ Item {
         id: menu
         parentWindow: me.window
     }
-    Rectangle {
+    Glass {
         id: plate
+        visible: me.look.back !== "none"
         anchors.fill: parent
         radius: me.look.corners
-        color: me.look.back === "solid" ? Theme.panel : me.look.back === "glass" ? Qt.alpha(Theme.panel, 0.72) : "transparent"
-        border.width: me.look.back === "none" ? 0 : me.look.floating ? 1 : 0
-        border.color: Theme.edge
+        cover: me.look.back === "glass" ? 0.35 : 0.72
+        area: Qt.size(me.window.width, me.window.screen?.height ?? 0)
+        origin: Qt.point(me.x, me.y + (me.window.top_ ? 0 : area.height - me.window.height))
     }
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
-        onClicked: me.show(plate, [["Edit taskbar", () => me.configure("")]])
+        onClicked: me.show(me, [["Edit taskbar", () => me.configure("")]])
     }
     Repeater {
         id: slots

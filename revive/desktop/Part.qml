@@ -22,6 +22,11 @@ Rectangle {
     Accessible.name: label
     onMenu: bar.barMenu(me, [])
 
+    Behavior on color {
+        ColorAnimation {
+            duration: Theme.quick
+        }
+    }
     MouseArea {
         id: mouse
         z: -1

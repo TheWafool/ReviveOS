@@ -34,7 +34,7 @@ in
     p.polkit p.polkit.out p.upower p.udisks p.xdg-utils
     p.xdg-desktop-portal p.xdg-desktop-portal-wlr p.xdg-desktop-portal-gtk
     p.kdePackages.breeze-icons p.adwaita-icon-theme p.hicolor-icon-theme
-    p.fontconfig p.atkinson-hyperlegible-next p.atkinson-hyperlegible-mono
+    p.fontconfig p.figtree p.atkinson-hyperlegible-mono
     p.noto-fonts p.noto-fonts-color-emoji p.noto-fonts-cjk-sans
   ]);
   rescue = {

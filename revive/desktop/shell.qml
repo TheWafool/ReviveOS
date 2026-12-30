@@ -40,11 +40,11 @@ ShellRoot {
             }
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Background
-            color: Theme.teal
+            color: Theme.base
             Image {
                 anchors.fill: parent
-                source: "wallpaper.svg"
-                sourceSize: Qt.size(width, height)
+                source: "wallpaper.jpg"
+                asynchronous: true
                 fillMode: Image.PreserveAspectCrop
             }
         }
