@@ -1,8 +1,10 @@
 #!/bin/bash
 # Rebuilds Windows' boot files. The script by Joseph P. Zeller wants to write next to itself.
-d=/run/bcd-sys; rm -rf $d; mkdir -p $d; cp -r /run/kit/bcd-sys/. $d; chmod -R u+w $d; cd $d
+d=/run/bcd-sys; rm -rf $d; mkdir -p $d; cp -r /run/kit/bcd-sys/. $d; chmod -R u+w $d; cd $d; chmod +x ./*.sh
 # One new id is all it needs Python for.
 sed -i "s|python3 -c 'import uuid; print(uuid.uuid4())'|cat /proc/sys/kernel/random/uuid|" ./*.sh
+# lsblk only knows types with udev running, which the rescue system does not have.
+sed -i 's/lsblk -no FSTYPE \("\$[a-z]*"\)/blkid -o value -s TYPE \1/' ./*.sh
 # Only used for old BIOS starts, which this is not.
 command -v fatattr >/dev/null || { mkdir -p $d/bin; printf '#!/bin/bash\n' > $d/bin/fatattr; chmod +x $d/bin/fatattr; PATH=$PATH:$d/bin; }
 exec bash ./bcd-sys.sh "$@"

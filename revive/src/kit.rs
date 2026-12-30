@@ -135,6 +135,12 @@ pub fn attach() -> Result<bool> {
         let to = Path::new("/nix/store").join(e.file_name());
         if fs::symlink_metadata(&to).is_err() {
             symlink(e.path(), to)?;
+            continue;
+        }
+        // The rescue system leaves out glibc's character sets, which the registry tools need.
+        let (own, full) = (to.join("lib/gconv"), e.path().join("lib/gconv"));
+        if full.is_dir() && to.join("lib").is_dir() && !own.exists() {
+            symlink(full, own)?;
         }
     }
     // What Revive has itself stays; the rest is added.
