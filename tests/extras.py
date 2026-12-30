@@ -5,7 +5,7 @@ import json, re, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 root = Path(__file__).resolve().parent.parent
-shelf = [] if sys.argv[1:] else [a[0] for g in json.loads((root / "revive/desktop/shelf.json").read_text()) for a in g["apps"]]   # the store may show closed apps
+shelf = [] if sys.argv[1:] else json.loads((root / "revive/desktop/shelf.json").read_text())   # the store's front page
 names = sys.argv[1:] or [l.split("|")[0][2:].strip() for l in (root / "revive/src/extras.txt").read_text().splitlines() if l[:2] in ("+ ", "- ", "* ")]
 have = {}
 for l in open(Path.home() / ".cache/reviveos/out/packages.jsonl"):
@@ -15,7 +15,6 @@ def look(n):
     p = have.get(n)
     if n == "revive-desktop": return n, "our own", 0
     if not p: return n, "NOT IN THE CATALOG", 0
-    if p["l"] and n not in names: return n, "closed, store only", 0
     if p["l"]: return n, "NOT FREE SOFTWARE", 0
     size = 0
     for path in p["p"]:
@@ -25,4 +24,4 @@ def look(n):
     return n, "ok", size
 with ThreadPoolExecutor(16) as ex: r = list(ex.map(look, dict.fromkeys(names + shelf)))
 for n, s, size in r: print(f"{n:34} {s:28} {size / 1e6:8.1f} MB")
-bad = [n for n, s, _ in r if s not in ("ok", "our own", "closed, store only")]; print("BAD: " + " ".join(bad) if bad else f"All {len(r)} are fine."); sys.exit(bool(bad))
+bad = [n for n, s, _ in r if s not in ("ok", "our own")]; print("BAD: " + " ".join(bad) if bad else f"All {len(r)} are fine."); sys.exit(bool(bad))

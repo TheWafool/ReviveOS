@@ -71,6 +71,8 @@ pub fn main(args: &[String]) -> Result<()> {
     }
     match command.as_str() {
         "search" | "s" if json => return search_json(&sys, &rest.join(" ")),
+        "store" => return store_json(&sys),
+        "info" | "show" if json => return page_json(&sys, rest),
         "list" | "ls" if json => {
             say!("{}", serde_json::to_string(&sys.current()?.apps)?);
             return Ok(());
@@ -488,12 +490,62 @@ fn search(sys: &System, words: &str) -> Result<()> {
 /// For the app store.
 fn search_json(sys: &System, words: &str) -> Result<()> {
     let cur = sys.current()?;
-    let hits = Catalog::load(&sys.root, cur.catalog)?.search(words, 60)?;
-    let out: Vec<_> = hits
-        .iter()
-        .map(|p| serde_json::json!({"name": p.name, "version": p.version, "about": p.about, "closed": p.closed}))
-        .collect();
+    let hits = Catalog::load(&sys.root, cur.catalog)?.search(words, 300)?;
+    // Apps before the many small packages.
+    let (mut hits, rest): (Vec<_>, Vec<_>) = hits.into_iter().partition(|p| p.page.is_some());
+    hits.extend(rest);
+    hits.truncate(90);
+    let out: Vec<_> = hits.iter().map(card).collect();
     say!("{}", serde_json::to_string(&out)?);
+    Ok(())
+}
+
+/// What the store shows of a package in a list.
+fn card(p: &Package) -> serde_json::Value {
+    let mut v = serde_json::json!({"name": p.name, "version": p.version, "about": p.about, "closed": p.closed});
+    if let Some(s) = &p.page {
+        v["title"] = s.title.as_str().into();
+        v["about"] = s.short.as_str().into();
+        v["id"] = s.id.as_str().into();
+        v["group"] = s.group.as_str().into();
+        v["kinds"] = s.kinds.clone().into();
+        v["icon"] = s.icon.as_str().into();
+        v["stars"] = s.stars.clone().into();
+        v["released"] = s.released.into();
+        v["shot"] = s.shots.first().map(|s| s[0].as_str()).into();
+    }
+    v
+}
+
+fn store_json(sys: &System) -> Result<()> {
+    let all = Catalog::load(&sys.root, sys.current()?.catalog)?.shown()?;
+    let out: Vec<_> = all.iter().map(card).collect();
+    say!("{}", serde_json::to_string(&out)?);
+    Ok(())
+}
+
+/// One app's page: first what the catalog knows, then, on a second line, the size, which needs the internet.
+fn page_json(sys: &System, names: &[String]) -> Result<()> {
+    let found = Catalog::load(&sys.root, sys.current()?.catalog)?.find(names)?;
+    let p = found.first().context("which package?")?;
+    let mut v = card(p);
+    v["program"] = p.program.as_deref().into();
+    if let Some(s) = &p.page {
+        v["text"] = s.text.clone().into();
+        v["by"] = s.by.as_str().into();
+        v["shots"] = serde_json::to_value(&s.shots)?;
+        v["ratedAs"] = s.rated_as.as_str().into();
+        v["web"] = s.web.as_str().into();
+        v["license"] = s.license.as_str().into();
+    }
+    say!("{v}");
+    if !p.closed {
+        let (down, disk) = Store::open(&sys.root)?.cost(&p.paths)?;
+        say!(
+            "{}",
+            serde_json::json!({"down": size(down), "disk": size(disk)})
+        );
+    }
     Ok(())
 }
 

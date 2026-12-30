@@ -185,6 +185,7 @@ impl System {
             &sw.join("etc/dbus-1/system.d"),
             &[],
         )?;
+        self.merge(&find("lib/security"), &sw.join("lib/security"), &[])?;
         self.merge(&find("lib/polkit-1"), &sw.join("lib/polkit-1"), &[])?;
         if v.apps.iter().any(|a| a.name == crate::desktop::PACKAGE) {
             // Graphics drivers. Every program looks for them in /run/opengl-driver.

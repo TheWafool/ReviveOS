@@ -9,11 +9,11 @@ install)
   list=$(printf '%s\n' $all | jq -R . | jq -cs .)
   timeout 5400 $V run $n 5390 "mkdir -p /etc/revive; echo 'mirror = http://10.0.2.2:8098' >> /etc/revive/revive.conf; echo '{\"disk\":\"/dev/nvme0n1\",\"space\":\"whole\",\"hostname\":\"revive\",\"user\":\"sam\",\"password\":\"test1234\",\"server\":\"http://10.0.2.2:8099/server\",\"extras\":$list}' > /run/a.json; time revive setup --answers /run/a.json 2>&1 | tail -6" | tail -12; $V stop $n ;;
 open)
-  mkdir -p "$o"; if ! systemctl --user is-active -q revive-vm-$n; then MEM=4096 $V start $n disk; sleep 30; $V keys $n t e s t 1 2 3 4 ret; sleep 8; $V login $n sam test1234; fi
+  mkdir -p "$o"; if ! systemctl --user is-active -q revive-vm-$n; then MEM=4096 $V start $n disk; sleep 25; fi; tests/desk.sh $n || exit 1
   for p in ${*:-$all}; do
     [ "$p" = revive-desktop ] && continue
-    c=$(jq -r --arg p "$p" 'select(.n==$p) | .m // .n' ~/.cache/reviveos/out/packages.jsonl | head -1); case $p in thunderbird*) c=thunderbird ;; syncthing|tailscale) continue ;; esac
-    r=$(timeout 40 $V run $n 35 "systemd-run -q --user -M sam@ --collect --unit t-app /bin/sh -c \"exec $c\"; sleep ${WAIT:-12}; systemctl --user -M sam@ is-active t-app" | rg -o '^(active|inactive|failed|activating).*|.*(not found|No such).*' | head -1)
+    c=$(jq -r --arg p "$p" 'select(.n==$p) | .m // (.n | split(".") | last)' ~/.cache/reviveos/out/packages.jsonl | head -1); case $p in thunderbird*) c=thunderbird ;; syncthing|tailscale) continue ;; esac
+    r=$(timeout 40 $V run $n 35 "systemd-run -q --user -M sam@ --collect --unit t-app /run/current-system/sw/bin/bash -lc \"exec $c\"; sleep ${WAIT:-12}; systemctl --user -M sam@ is-active t-app" | rg -o '^(active|inactive|failed|activating).*|.*(not found|No such).*' | head -1)
     $V shot $n "$o/${p##*.}.png"; echo "$p ($c): ${r:-?}"
     timeout 20 $V run $n 15 'journalctl _UID=1000 -n 200 --since -40s -o cat 2>/dev/null | grep -iE "error|cannot|fatal" | head -2 | cut -c1-160; systemctl --user -M sam@ stop t-app 2>/dev/null; pkill -u sam -f /nix/store/.*soffice; sleep 1' | sed '/^exit/d;/^$/d;s/^/    /'
   done ;;

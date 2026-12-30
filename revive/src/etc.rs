@@ -32,6 +32,22 @@ fn pam(session: bool, extra: &str) -> Kind {
     Kind::File(0o644, s)
 }
 
+/// For the login screen: the password also opens the store where apps keep theirs.
+fn pam_with_keyring() -> Kind {
+    let Kind::File(mode, mut s) = pam(true, "auth requisite pam_nologin.so\n") else {
+        unreachable!("pam() always makes a file")
+    };
+    for (kind, more) in [
+        ("auth", ""),
+        ("password", " use_authtok"),
+        ("session", " auto_start"),
+    ] {
+        // The minus: no complaint on PCs without a desktop.
+        s += &format!("-{kind} optional {SW}/lib/security/pam_gnome_keyring.so{more}\n");
+    }
+    Kind::File(mode, s)
+}
+
 fn files() -> Vec<(&'static str, Kind)> {
     let text = |s: &str| Kind::File(0o644, s.to_owned());
     let version = env!("CARGO_PKG_VERSION");
@@ -112,7 +128,7 @@ fn files() -> Vec<(&'static str, Kind)> {
         ),
         ("pam.d/login", pam(true, "auth requisite pam_nologin.so\n")),
         ("pam.d/systemd-user", pam(true, "")),
-        ("pam.d/greetd", pam(true, "auth requisite pam_nologin.so\n")),
+        ("pam.d/greetd", pam_with_keyring()),
         ("pam.d/sshd", pam(true, "auth requisite pam_nologin.so\n")),
         (
             "ssh/sshd_config",
@@ -143,6 +159,13 @@ fn files() -> Vec<(&'static str, Kind)> {
         (
             "fonts/fonts.conf",
             text(include_str!("../desktop/fonts.conf")),
+        ),
+        // Apps follow the desktop's dark look. GTK 4 and KDE apps ask the portal (`desktop.rs`).
+        (
+            "xdg/gtk-3.0/settings.ini",
+            text(
+                "[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-font-name=Figtree Medium 10.5\n",
+            ),
         ),
         (
             "xdg/foot/foot.ini",

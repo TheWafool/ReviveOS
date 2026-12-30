@@ -78,6 +78,50 @@ pub struct Package {
     /// Closed source: not prebuilt, has to be assembled on this PC.
     #[serde(rename = "l", default)]
     pub closed: bool,
+    /// What the app store shows: name, description, pictures, ratings (`tools/store-data.py`).
+    #[serde(rename = "s", default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<Page>,
+}
+
+/// An app's page in the store.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Page {
+    /// Name of the app's desktop file, and its name at the ratings service.
+    #[serde(rename = "i")]
+    pub id: String,
+    #[serde(rename = "t")]
+    pub title: String,
+    #[serde(rename = "s", default)]
+    pub short: String,
+    /// Paragraphs of the description.
+    #[serde(rename = "b", default)]
+    pub text: Vec<String>,
+    #[serde(default)]
+    pub by: String,
+    #[serde(rename = "g", default)]
+    pub group: String,
+    #[serde(rename = "c", default)]
+    pub kinds: Vec<String>,
+    #[serde(rename = "k", default)]
+    pub words: String,
+    #[serde(rename = "pic", default)]
+    pub icon: String,
+    /// Small and large address of each picture.
+    #[serde(default)]
+    pub shots: Vec<[String; 2]>,
+    /// How many gave 1, 2, 3, 4 and 5 stars. Empty without ratings.
+    #[serde(rename = "r", default)]
+    pub stars: Vec<u32>,
+    /// Its name at the ratings service, where the written reviews are.
+    #[serde(rename = "ri", default)]
+    pub rated_as: String,
+    #[serde(rename = "u", default)]
+    pub web: String,
+    #[serde(rename = "l", default)]
+    pub license: String,
+    /// When the makers last released a version, in seconds.
+    #[serde(rename = "w", default)]
+    pub released: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -159,11 +203,21 @@ impl Catalog {
         Ok(out)
     }
 
+    /// Every package that has a page in the store.
+    pub fn shown(&self) -> Result<Vec<Package>> {
+        lines(&self.path)?
+            .skip(1)
+            .filter(|l| l.as_ref().map_or(true, |l| l.contains("\"s\":{\"i\":")))
+            .map(|l| Ok(serde_json::from_str(&l?)?))
+            .collect()
+    }
+
     /// Best matches first: exact name, name starts with it, name has it, description has it.
+    /// Among equals, apps with a page in the store come first.
     pub fn search(&self, text: &str, max: usize) -> Result<Vec<Package>> {
         let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
         ensure!(!words.is_empty(), "nothing to search for");
-        let mut hits: Vec<(usize, usize, Package)> = Vec::new();
+        let mut hits: Vec<(usize, bool, usize, Package)> = Vec::new();
         for line in lines(&self.path)?.skip(1) {
             let line = line?;
             let low = line.to_lowercase();
@@ -172,14 +226,25 @@ impl Catalog {
             }
             let p: Package = serde_json::from_str(&line)?;
             let name = p.name.to_lowercase();
-            let about = p.about.to_lowercase();
+            let mut about = p.about.to_lowercase();
+            let mut title = String::new();
+            if let Some(s) = &p.page {
+                title = s.title.to_lowercase();
+                about =
+                    format!("{about} {} {} {}", s.short, s.words, s.kinds.join(" ")).to_lowercase();
+            }
             let w = &words[0];
             let program = p.program.as_deref() == Some(w.as_str());
             let rank = match () {
-                () if name == *w => 0,
+                () if name == *w || title == words.join(" ") => 0,
                 () if program => 1,
-                () if name.starts_with(w.as_str()) => 2,
-                () if words.iter().all(|w| name.contains(w.as_str())) => 3,
+                () if name.starts_with(w.as_str()) || title.starts_with(w.as_str()) => 2,
+                () if words
+                    .iter()
+                    .all(|w| name.contains(w.as_str()) || title.contains(w.as_str())) =>
+                {
+                    3
+                }
                 () if words
                     .iter()
                     .all(|w| name.contains(w.as_str()) || about.contains(w.as_str())) =>
@@ -188,11 +253,16 @@ impl Catalog {
                 }
                 () => continue,
             };
-            hits.push((rank, p.name.len(), p));
+            // Known apps first, among the others the shortest name.
+            let order = match &p.page {
+                Some(s) => usize::MAX - s.stars.iter().sum::<u32>() as usize,
+                None => p.name.len(),
+            };
+            hits.push((rank, p.page.is_none(), order, p));
         }
-        hits.sort_by(|a, b| (a.0, a.1, &a.2.name).cmp(&(b.0, b.1, &b.2.name)));
+        hits.sort_by(|a, b| (a.0, a.1, a.2, &a.3.name).cmp(&(b.0, b.1, b.2, &b.3.name)));
         hits.truncate(max);
-        Ok(hits.into_iter().map(|h| h.2).collect())
+        Ok(hits.into_iter().map(|h| h.3).collect())
     }
 }
 
@@ -310,6 +380,59 @@ mod tests {
         assert_eq!(c.find(&["firefox".into()]).unwrap()[0].name, "firefox");
         let e = c.find(&["firefo".into()]).unwrap_err().to_string();
         assert!(e.contains("firefox"), "{e}");
+    }
+
+    #[test]
+    fn apps_with_a_page_are_found_by_what_they_do() {
+        let dir = std::env::temp_dir().join(format!("revive-page-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("c.zst");
+        let head = Header {
+            id: 1,
+            date: String::new(),
+            nixpkgs: String::new(),
+            base: Base::default(),
+            tool: None,
+        };
+        let one = |name: &str, page: Option<Page>| Package {
+            name: name.into(),
+            version: "1".into(),
+            about: "A program".into(),
+            program: None,
+            paths: vec![],
+            closed: false,
+            page,
+        };
+        let page = Page {
+            id: "org.gimp.GIMP".into(),
+            title: "Image Editor".into(),
+            words: "photo retouch".into(),
+            ..Page::default()
+        };
+        let text = format!(
+            "{}\n{}\n{}\n",
+            serde_json::to_string(&head).unwrap(),
+            serde_json::to_string(&one("gimp", Some(page))).unwrap(),
+            serde_json::to_string(&one("image-tool", None)).unwrap()
+        );
+        fs::write(&path, zstd::encode_all(text.as_bytes(), 1).unwrap()).unwrap();
+        let c = Catalog::open(&path).unwrap();
+        let names = |w: &str| -> Vec<String> {
+            c.search(w, 9)
+                .unwrap()
+                .into_iter()
+                .map(|p| p.name)
+                .collect()
+        };
+        assert_eq!(names("photo"), ["gimp"]);
+        assert_eq!(names("image"), ["gimp", "image-tool"]);
+        assert_eq!(c.shown().unwrap().len(), 1);
+        let found = c.look_up(&["gimp".into()]).unwrap();
+        assert_eq!(
+            found[0].as_ref().unwrap().page.as_ref().unwrap().title,
+            "Image Editor"
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

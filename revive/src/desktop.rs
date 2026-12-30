@@ -245,6 +245,10 @@ pub fn session() -> Result<()> {
 fn announce() {
     let names = [
         "import-environment",
+        // Without these, apps opened by other apps are not found.
+        "PATH",
+        "XDG_DATA_DIRS",
+        "XDG_CONFIG_DIRS",
         "WAYLAND_DISPLAY",
         "DISPLAY",
         "XDG_CURRENT_DESKTOP",
@@ -258,6 +262,17 @@ fn announce() {
     }
 }
 
+/// Apps are dark like the desktop, unless the user has chosen something else.
+fn dark() {
+    let key = "/org/gnome/desktop/interface/color-scheme";
+    let set = Command::new("dconf").args(["read", key]).output();
+    if set.is_ok_and(|o| o.status.success() && o.stdout.is_empty()) {
+        let _ = Command::new("dconf")
+            .args(["write", key, "'prefer-dark'"])
+            .status();
+    }
+}
+
 /// Small tasks the desktop's own settings call for.
 pub fn run(args: &[String]) -> Result<()> {
     let shell = format!("{HERE}/shell.qml");
@@ -266,6 +281,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let words: Vec<&str> = match args.first().map(String::as_str) {
         Some("shell") => {
             announce();
+            dark();
             vec!["quickshell", "-p", &shell]
         }
         Some("login") => vec!["quickshell", "-p", &login],

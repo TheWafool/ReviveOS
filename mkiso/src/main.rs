@@ -6,11 +6,11 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use revive::boot::{self, Cpio, Sections};
-use revive::catalog::{self, Base, Header, Index, Package, Tool};
+use revive::catalog::{self, Base, Header, Index, Package, Page, Tool};
 use revive::modules::{Modules, firmware_for, read_module};
 use revive::{activate, sys};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -42,6 +42,22 @@ fn sha256(path: &Path) -> Result<String> {
     Ok(out.split_whitespace().next().unwrap_or_default().to_owned())
 }
 
+/// What the store shows, by package name. Made by `tools/store-data.py`.
+fn pages(file: &Path) -> Result<HashMap<String, Page>> {
+    fs::read_to_string(file)
+        .with_context(|| format!("reading {}", file.display()))?
+        .lines()
+        .map(|l| {
+            let v: serde_json::Value = serde_json::from_str(l)?;
+            let name = v["n"].as_str().context("a page without a name")?.to_owned();
+            Ok((name, serde_json::from_value(v)?))
+        })
+        .collect()
+}
+
+/// Apps that need a second package to work, for its background services.
+const TOGETHER: [(&str, &str); 1] = [("evolution", "evolution-data-server")];
+
 fn make_catalog(
     base: &str,
     packages: &str,
@@ -61,6 +77,7 @@ fn make_catalog(
         program: None,
         paths: serde_json::from_value(parts["desktop"].clone())?,
         closed: false,
+        page: None,
     };
     let base: Base = serde_json::from_value(parts["base"].clone())?;
     let sum = sha256(Path::new(tool))?;
@@ -77,11 +94,35 @@ fn make_catalog(
             sha256: sum,
         }),
     };
-    let mut lines: Vec<String> = fs::read_to_string(packages)?
-        .lines()
-        .map(str::to_owned)
-        .collect();
+    let mut pages = pages(&Path::new(packages).with_file_name("store.jsonl"))?;
+    let mut lines = Vec::new();
+    for line in fs::read_to_string(packages)?.lines() {
+        let name = line.split('"').nth(3).unwrap_or_default();
+        lines.push(match pages.remove(name) {
+            // Written again only here: `look_up` needs the name to come first.
+            Some(page) => {
+                let mut p: Package = serde_json::from_str(line)?;
+                p.page = Some(page);
+                serde_json::to_string(&p)?
+            }
+            None => line.to_owned(),
+        });
+    }
     ensure!(lines.len() > 1, "the package list is empty");
+    for (app, other) in TOGETHER {
+        let at = |name: &str| {
+            let start = format!("{{\"n\":\"{name}\",");
+            lines
+                .iter()
+                .position(|l| l.starts_with(&start))
+                .with_context(|| format!("no {name}"))
+        };
+        let (i, j) = (at(app)?, at(other)?);
+        let more: Package = serde_json::from_str(&lines[j])?;
+        let mut p: Package = serde_json::from_str(&lines[i])?;
+        p.paths.extend(more.paths);
+        lines[i] = serde_json::to_string(&p)?;
+    }
     lines.push(serde_json::to_string(&desktop)?);
     lines.sort();
     let text = format!("{}\n{}\n", serde_json::to_string(&head)?, lines.join("\n"));

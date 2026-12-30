@@ -3,7 +3,7 @@
 # FAST=1 compresses less, for a test ISO that is ready much sooner but larger.
 # CATALOG_ONLY=1 stops before the ISO, for `pkg update` in a test PC.
 # Needs: rustup with the x86_64-unknown-linux-musl target, nix, openssl, dosfstools, mtools,
-# and OUT_DIR/packages.jsonl from make-catalog.sh.
+# OUT_DIR/packages.jsonl from make-catalog.sh, and OUT_DIR/store.jsonl from store-data.py.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(realpath -m "${1:-$HOME/.cache/reviveos/out}"); mkdir -p "$out"
