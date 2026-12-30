@@ -94,6 +94,22 @@ pub fn firmware_of(module: &[u8]) -> Vec<String> {
     out
 }
 
+/// All firmware a driver may want, including files some drivers forget to mention.
+pub fn firmware_for(name: &str, module: &[u8]) -> Vec<String> {
+    let mut v = firmware_of(module);
+    let extra: &[&str] = match name {
+        "ath11k" | "ath11k_pci" => &[
+            "ath11k/WCN6855/hw2.0/*",
+            "ath11k/WCN6855/hw2.1/*",
+            "ath11k/QCA6390/hw2.0/*",
+        ],
+        "ath12k" => &["ath12k/WCN7850/hw2.0/*"],
+        _ => &[],
+    };
+    v.extend(extra.iter().map(|s| (*s).to_owned()));
+    v
+}
+
 impl Modules {
     /// `dir` is the folder with modules.dep in it.
     pub fn open(dir: &Path) -> Result<Self> {
@@ -122,7 +138,10 @@ impl Modules {
             if let (Some("softdep"), Some(m)) = (w.next(), w.next()) {
                 let needs: Vec<String> =
                     w.filter(|w| !w.ends_with(':')).map(str::to_owned).collect();
-                soft.entry(m.replace('-', "_")).or_insert(needs);
+                // A driver can have several of these lines.
+                soft.entry(m.replace('-', "_"))
+                    .or_insert_with(Vec::new)
+                    .extend(needs);
             }
         }
         Ok(Self {
@@ -167,26 +186,19 @@ impl Modules {
     /// Every driver needed to use `name`, itself included.
     pub fn with_needs(&self, name: &str) -> HashSet<String> {
         let mut out = HashSet::new();
-        let mut stack = vec![name.replace('-', "_")];
-        while let Some(n) = stack.pop() {
+        let mut stack = vec![name.to_owned()];
+        while let Some(raw) = stack.pop() {
+            let n = raw.replace('-', "_");
             let Some((_, needs)) = self.deps.get(&n) else {
-                // Soft needs can name a feature such as crypto-crc32c.
-                stack.extend(
-                    self.for_alias(&n.replace("crypto_", "crypto-"))
-                        .into_iter()
-                        .filter(|m| !out.contains(m)),
-                );
+                // Soft needs can name a feature: crc32c stands for crypto-crc32c.
+                let feature = raw.strip_prefix("crypto-").unwrap_or(&raw);
+                let found = self.for_alias(&format!("crypto-{feature}"));
+                stack.extend(found.into_iter().filter(|m| !out.contains(m)));
                 continue;
             };
             if out.insert(n.clone()) {
                 stack.extend(needs.iter().map(|f| module_name(f)));
-                stack.extend(
-                    self.soft
-                        .get(&n)
-                        .into_iter()
-                        .flatten()
-                        .map(|m| m.replace('-', "_")),
-                );
+                stack.extend(self.soft.get(&n).into_iter().flatten().cloned());
             }
         }
         out
@@ -299,5 +311,33 @@ mod tests {
         assert_eq!(module_name("kernel/crypto/aes-ni.ko.xz"), "aes_ni");
         let blob = b"x\0firmware=a/b.bin\0firmware=c.fw\0license=GPL\0";
         assert_eq!(firmware_of(blob), ["a/b.bin", "c.fw"]);
+    }
+
+    #[test]
+    fn soft_needs_are_followed() {
+        let d = std::env::temp_dir().join(format!("revive-soft-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("modules.dep"), "fs/btrfs.ko.xz: lib/raid6.ko.xz\nlib/raid6.ko.xz:\ncrypto/crc32c-cryptoapi.ko.xz:\ncrypto/xxhash_generic.ko.xz:\n").unwrap();
+        fs::write(
+            d.join("modules.alias"),
+            "alias crypto-crc32c crc32c_cryptoapi\nalias crypto-xxhash64 xxhash_generic\n",
+        )
+        .unwrap();
+        fs::write(
+            d.join("modules.softdep"),
+            "softdep btrfs pre: xxhash64\nsoftdep btrfs pre: crc32c\nsoftdep btrfs pre: sha256\n",
+        )
+        .unwrap();
+        let mut got: Vec<_> = Modules::open(&d)
+            .unwrap()
+            .with_needs("btrfs")
+            .into_iter()
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            ["btrfs", "crc32c_cryptoapi", "raid6", "xxhash_generic"]
+        );
+        fs::remove_dir_all(&d).unwrap();
     }
 }

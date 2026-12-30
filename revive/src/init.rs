@@ -232,7 +232,7 @@ pub fn rescue_start() -> Result<()> {
     sys::run("ip", &["link", "set", "lo", "up"])?;
     // Asks every wired network for an address, also ones plugged in later.
     Command::new("dhcpcd")
-        .args(["-q", "-b", "--noipv4ll"])
+        .args(["-q", "-b", "--nodev", "--noarp", "--noipv4ll"])
         .spawn()?;
     Ok(())
 }

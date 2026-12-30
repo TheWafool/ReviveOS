@@ -1,0 +1,23 @@
+#!/bin/bash
+# build.sh [OUT_DIR]: builds the Revive program, the signed catalog and the ISO.
+# FAST=1 compresses less, for a test ISO that is ready much sooner but larger.
+# Needs: rustup with the x86_64-unknown-linux-musl target, nix, openssl, dosfstools, mtools,
+# and OUT_DIR/packages.jsonl from make-catalog.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(realpath -m "${1:-$HOME/.cache/reviveos/out}"); mkdir -p "$out"
+nixpkgs=${NIXPKGS:-$HOME/.cache/reviveos/nixpkgs}
+url=$(cat "$out/nixpkgs.url")
+key=${KEY:-$HOME/.config/reviveos/catalog-key.pem}
+export PATH=$HOME/.nix-profile/bin:$PATH
+nix-instantiate --eval --strict --json tools/base.nix --argstr nixpkgs "$nixpkgs" > "$out/base.json"
+nix-store -r $(jq -r '[.base,.rescue|to_entries[].value]+.tools|flatten|unique[]' "$out/base.json") --add-root "$out/roots/build" > /dev/null 2>&1
+for t in $(jq -r '.tools[]' "$out/base.json"); do PATH=$t/bin:$PATH; done
+musl=$(jq -r '.tools[-1]' "$out/base.json")
+export CC_x86_64_unknown_linux_musl=$musl/bin/musl-gcc CFLAGS_x86_64_unknown_linux_musl="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"
+cargo build -q --release --target x86_64-unknown-linux-musl -p revive
+cargo build -q --release -p mkiso
+tool=target/x86_64-unknown-linux-musl/release/revive
+ls -la "$tool" | awk '{print "revive program:", $5, "bytes"}'
+catalog=$(target/release/mkiso catalog "$out/base.json" "$out/packages.jsonl" "$url" "${DATE:-$(date -u +%F)}" "$key" "$tool" "$out/server")
+target/release/mkiso iso "$out/base.json" "$catalog" "$tool" "$out"

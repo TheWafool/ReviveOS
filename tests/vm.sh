@@ -1,0 +1,64 @@
+#!/bin/bash
+# vm.sh start NAME [iso|usb|disk] | run NAME SECONDS 'COMMAND' | shot NAME FILE.png | keys NAME KEY... | log NAME | stop NAME
+# Runs a test PC without a window. Commands go to a root shell on its serial port.
+set -u
+dir=$HOME/.cache/reviveos/vm; out=$HOME/.cache/reviveos/out; name=$2; d=$dir/$name; mkdir -p "$d"
+iso=$(ls "$out"/reviveos-*.iso | tail -1)
+mon() { printf '%s\n' "$1" | socat -t1 - "UNIX-CONNECT:$d/mon" > /dev/null; }
+case $1 in
+start)
+  mode=${3:-iso}
+  [ -f "$d/disk.qcow2" ] || qemu-img create -q -f qcow2 "$d/disk.qcow2" 24G
+  [ -f "$d/vars.fd" ] || cp /usr/share/edk2/x64/OVMF_VARS.4m.fd "$d/vars.fd"
+  rm -f "$d/serial" "$d/log"
+  media=()
+  case $mode in
+    iso) media=(-drive "file=$iso,media=cdrom,readonly=on,if=none,id=cd" -device ide-cd,drive=cd,bootindex=1) ;;
+    usb) media=(-drive "file=$iso,format=raw,readonly=on,if=none,id=u" -device qemu-xhci -device usb-storage,drive=u,bootindex=1) ;;
+  esac
+  systemd-run --user --quiet --collect --unit "revive-vm-$name" -p MemoryMax=5G -p CPUWeight=40 -p IOWeight=40 \
+    qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m "${MEM:-2048}" -machine q35 -display none -vga std \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
+    -drive "if=pflash,format=raw,file=$d/vars.fd" \
+    -drive "file=$d/disk.qcow2,if=none,id=hd,discard=unmap,cache=writeback" -device "${DISK:-nvme},drive=hd,serial=test,bootindex=2" \
+    "${media[@]}" -nic "user,model=${NET:-e1000e}" -device virtio-rng-pci \
+    -smbios "type=11,value=io.systemd.stub.kernel-cmdline-extra=console=tty0 console=ttyS0 ${EXTRA:-}" \
+    -chardev "socket,id=s,path=$d/serial,server=on,wait=off,logfile=$d/log" -serial chardev:s \
+    -monitor "unix:$d/mon,server=on,wait=off"
+  for _ in $(seq 50); do [ -S "$d/serial" ] && exit 0; sleep 0.1; done
+  journalctl --user -u "revive-vm-$name" -n 5 --no-pager -o cat; exit 1 ;;
+run)
+  python3 - "$d/serial" "$3" "$4" <<'P'
+import re, socket, sys, time, uuid
+path, limit, command = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+tag = uuid.uuid4().hex[:8]
+s = socket.socket(socket.AF_UNIX); s.connect(path); s.settimeout(0.5)
+end = time.time() + limit; buf = b""
+def read():
+    global buf
+    try:
+        d = s.recv(65536)
+        if not d: raise SystemExit("the test PC stopped")
+        buf += d
+    except TimeoutError: pass
+ready = False
+while not ready and time.time() < end:       # wait for a shell to answer
+    s.sendall(f"\recho re''ady-{tag}\r".encode()); t = time.time() + 2
+    while time.time() < t and not ready:
+        read(); ready = f"ready-{tag}".encode() in buf
+if not ready: print(buf.decode(errors="replace")[-1500:]); raise SystemExit("no shell answered in time")
+time.sleep(0.3); read(); buf = b""
+s.sendall(f"stty cols 160 rows 50; {command}; echo; echo do''ne-{tag}-$?\r".encode())
+while time.time() < end:
+    read()
+    if re.search(rf"done-{tag}-\d+".encode(), buf): break
+text = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]|\r", "", buf.decode(errors="replace"))
+print("\n".join(text.split("\n")[1:]).replace(f"done-{tag}-", "exit "))
+if time.time() >= end: raise SystemExit("time ran out")
+P
+  ;;
+shot) mon "screendump $d/s.ppm"; sleep 0.5; magick "$d/s.ppm" -resize 1000x "$3" ;;
+keys) shift 2; for k; do mon "sendkey $k"; sleep 0.12; done ;;
+log) sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$d/log" | tail -"${3:-40}" ;;
+stop) systemctl --user stop "revive-vm-$name" ;;
+esac

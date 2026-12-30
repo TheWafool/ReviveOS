@@ -223,11 +223,29 @@ pub fn pick_firmware(package: &Path, modules: &Path, to: &Path) -> Result<usize>
     let mut count = 0;
     for n in names {
         let Some(p) = m.path_of(&n) else { continue };
-        for f in crate::modules::firmware_of(&crate::modules::read_module(&p)?) {
+        for f in crate::modules::firmware_for(&n, &crate::modules::read_module(&p)?) {
             count += copy_firmware(&package.join("lib/firmware"), &f, to)?;
         }
     }
     Ok(count)
+}
+
+/// Intel Wi-Fi drivers name the newest file they could use. Often only an older one
+/// exists, and the driver then looks for that.
+fn older_intel(dir: &Path, file: &str) -> Option<String> {
+    let split = |f: &str| -> Option<(String, u32)> {
+        let (a, n) = f.strip_suffix(".ucode")?.rsplit_once('-')?;
+        Some((a.to_owned(), n.parse().ok()?))
+    };
+    let (want, max) = split(file).filter(|(a, _)| a.starts_with("iwlwifi"))?;
+    let best = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| split(&e.file_name().to_string_lossy()))
+        .filter(|(a, n)| *a == want && *n <= max)
+        .map(|(_, n)| n)
+        .max()?;
+    Some(format!("{want}-{best}.ucode"))
 }
 
 /// Copies one firmware file, or all that match when the driver gave a pattern.
@@ -238,6 +256,8 @@ pub fn copy_firmware(from: &Path, name: &str, to: &Path) -> Result<usize> {
         "bad firmware name"
     );
     let (dir, file) = name.rsplit_once('/').unwrap_or(("", name));
+    let older = older_intel(&from.join(dir), file);
+    let file = older.as_deref().unwrap_or(file);
     let mut count = 0;
     for e in fs::read_dir(from.join(dir)).into_iter().flatten().flatten() {
         let have = e.file_name().to_string_lossy().into_owned();

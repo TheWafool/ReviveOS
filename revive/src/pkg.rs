@@ -339,7 +339,7 @@ pub fn firmware(sys: &System, store: &mut Store, v: &Version) -> Result<()> {
         for d in m.for_alias(&alias) {
             if let Some(p) = m.path_of(&d) {
                 wanted |=
-                    !crate::modules::firmware_of(&crate::modules::read_module(&p)?).is_empty();
+                    !crate::modules::firmware_for(&d, &crate::modules::read_module(&p)?).is_empty();
             }
         }
     }
