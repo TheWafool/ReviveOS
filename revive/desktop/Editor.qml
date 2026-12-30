@@ -227,10 +227,15 @@ PanelWindow {
                     Loader {
                         id: sample
                         anchors.centerIn: parent
-                        Component.onCompleted: setSource(Parts.file(card.modelData), {
-                            bar: stage,
-                            opts: Parts.values(card.modelData, {})
-                        })
+                        Component.onCompleted: {
+                            const start = {
+                                bar: stage,
+                                opts: Parts.values(card.modelData, {})
+                            };
+                            if (card.modelData.startsWith("addon:"))
+                                start.type = card.modelData;
+                            setSource(Parts.file(card.modelData), start);
+                        }
                     }
                     Rectangle {
                         visible: card.modelData === "spacer"

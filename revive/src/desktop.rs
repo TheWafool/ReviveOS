@@ -215,10 +215,19 @@ pub fn session() -> Result<()> {
         folders(Path::new(&home));
     }
     let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    // A copy, because addons can add shortcuts to it.
+    let config = crate::addon::runtime_labwc()?;
+    fs::create_dir_all(&config)?;
+    for e in fs::read_dir(format!("{HERE}/labwc"))? {
+        let e = e?;
+        fs::write(config.join(e.file_name()), fs::read(e.path())?)
+            .context("preparing the desktop's settings")?;
+    }
     let done = Command::new("labwc")
         // Ours first: it holds icons for the built-in apps.
         .env("XDG_DATA_DIRS", format!("{HERE}/data:{data}"))
-        .args(["-m", "-C", &format!("{HERE}/labwc")])
+        .args(["-m", "-C"])
+        .arg(&config)
         .env("XDG_CURRENT_DESKTOP", "Revive:wlroots")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("QT_QPA_PLATFORM", "wayland;xcb")

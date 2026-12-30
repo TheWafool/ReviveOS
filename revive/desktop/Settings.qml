@@ -80,6 +80,7 @@ Singleton {
             icons: true,
             places: {},
             screens: {},
+            addons: {},
             gadgets: []
         })
 

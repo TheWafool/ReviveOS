@@ -27,7 +27,7 @@ PanelWindow {
 
     function addGadget(type: string, x: real, y: real): void {
         Settings.put("gadgets", [...Settings.opt.gadgets, {
-                id: type + Math.random().toString(36).slice(2, 8),
+                id: "g" + Math.random().toString(36).slice(2, 8),
                 type: type,
                 x: x / width,
                 y: y / height,
@@ -63,7 +63,7 @@ PanelWindow {
             spot.x = e.x;
             spot.y = e.y;
             const x = e.x, y = e.y;
-            menu.show(spot, [["Open terminal", () => System.run("foot", "foot", "-D", me.home + "/Desktop")], ["New folder", () => folder.running = true], ["Add clock", () => me.addGadget("clock", x, y)], ["Add note", () => me.addGadget("note", x, y)], ["Add PC load", () => me.addGadget("load", x, y)], ["Add calendar", () => me.addGadget("month", x, y)], ["Edit taskbar", () => me.configure()], ["Look and settings", () => System.run("revive-control", "revive", "app", "control", "look")]]);
+            menu.show(spot, [["Open terminal", () => System.run("foot", "foot", "-D", me.home + "/Desktop")], ["New folder", () => folder.running = true], ["Add clock", () => me.addGadget("clock", x, y)], ["Add note", () => me.addGadget("note", x, y)], ["Add PC load", () => me.addGadget("load", x, y)], ["Add calendar", () => me.addGadget("month", x, y)], ...Object.entries(Addons.widgets).map(([type, w]) => ["Add " + (w.name ?? w.addon), () => me.addGadget(type, x, y)]), ["Edit taskbar", () => me.configure()], ["Look and settings", () => System.run("revive-control", "revive", "app", "control", "look")]]);
         }
     }
     Process {

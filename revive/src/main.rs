@@ -2,8 +2,8 @@
 //! packages, installing and repairing. Its name decides which part runs.
 
 use revive::{
-    activate, auto, boot, closed, desktop, guard, init, modules, net, pkg, repair, screen, setup,
-    splash, sys, ui, version,
+    activate, addon, auto, boot, closed, desktop, guard, init, modules, net, pkg, repair, screen,
+    setup, splash, sys, ui, version,
 };
 use std::path::Path;
 
@@ -17,6 +17,7 @@ const HELP: &str = "revive: repair and look after this system
   revive wifi        connect to Wi-Fi
   revive setup       install ReviveOS (rescue system)
   revive rescue      restart into the rescue system
+  revive addon       add things to the desktop, or write your own
 
 To install software, use pkg.";
 
@@ -79,6 +80,7 @@ fn main() {
             }
             Some(("session", _)) => desktop::session(),
             Some(("desk", r)) => desktop::run(r),
+            Some(("addon", r)) => addon::main(r),
             Some(("app", r)) => desktop::app(r),
             Some(("make-version", r)) => {
                 version::System::new(r.first().map_or("/", String::as_str))

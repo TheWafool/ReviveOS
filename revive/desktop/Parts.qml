@@ -7,7 +7,19 @@ import Quickshell
 Singleton {
     id: me
 
-    readonly property var all: ({
+    // Ours, and those of the addons that are on.
+    readonly property var all: {
+        const out = Object.assign({}, built);
+        for (const [type, w] of Object.entries(Addons.widgets))
+            out[type] = {
+                name: w.name ?? w.addon,
+                about: w.about ?? Addons.found.find(a => a.id === w.addon)?.about ?? "",
+                group: "Addons",
+                options: []
+            };
+        return out;
+    }
+    readonly property var built: ({
             start: {
                 name: "Start menu",
                 about: "Opens your apps",
@@ -235,7 +247,7 @@ Singleton {
                 ]
             }
         })
-    readonly property var groups: ["All", "Basics", "Windows", "Information", "System"]
+    readonly property var groups: ["All", "Basics", "Windows", "Information", "System", "Addons"]
 
     // The options of one widget, with the usual value where the user set nothing.
     function values(type: string, set: var): var {
@@ -245,6 +257,8 @@ Singleton {
         return out;
     }
     function file(type: string): string {
+        if (type.startsWith("addon:"))
+            return "PartAddon.qml";
         return "Part" + type.charAt(0).toUpperCase() + type.slice(1) + ".qml";
     }
 }

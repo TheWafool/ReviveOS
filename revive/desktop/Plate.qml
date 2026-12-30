@@ -46,7 +46,7 @@ Item {
     }
     function barMenu(item: Item, more: var): void {
         const slot = me.slotAt(item.mapToItem(me, item.width / 2, 0).x);
-        const kind = Parts.all[items[slot]?.type], own = kind?.options.length > 0 ? [["Set up " + kind.name.toLowerCase(), () => me.configure(items[slot].id)]] : [];
+        const kind = Parts.all[items[slot]?.type], own = items[slot]?.type.startsWith("addon:") ? [["Set up addons", () => System.run("revive-control", "revive", "app", "control", "addons")]] : kind?.options.length > 0 ? [["Set up " + kind.name.toLowerCase(), () => me.configure(items[slot].id)]] : [];
         show(item, [...(more ?? []), ...own, ["Edit taskbar", () => me.configure("")]]);
     }
     function slotAt(x: real): int {
@@ -139,7 +139,13 @@ Item {
                         return;
                     }
                     type = it.type;
-                    if (Parts.all[type])
+                    // An addon may still be starting; its widget appears when it is ready.
+                    if (type.startsWith("addon:"))
+                        setSource(Parts.file(type), {
+                            bar: me,
+                            type: type
+                        });
+                    else if (Parts.all[type])
                         setSource(Parts.file(type), {
                             bar: me,
                             opts: opts

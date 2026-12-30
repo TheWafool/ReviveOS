@@ -12,6 +12,7 @@ Popup {
     property bool everything: false
     property string opened
     readonly property string words: field.text.trim().toLowerCase()
+    onWordsChanged: Addons.search(words)
 
     // The rows of the list: an app, a folder of apps, or a line.
     readonly property var rows: {
@@ -23,7 +24,10 @@ Popup {
         if (words !== "") {
             const at = a => System.title(a).toLowerCase().indexOf(words);
             const rank = a => at(a) === 0 ? 0 : at(a) > 0 ? 1 : 2;
-            return System.apps.filter(a => at(a) >= 0 || [a.name, a.genericName, a.comment, ...a.keywords].some(w => (w ?? "").toLowerCase().includes(words))).sort((a, b) => rank(a) - rank(b)).map(a => app(a, false));
+            return System.apps.filter(a => at(a) >= 0 || [a.name, a.genericName, a.comment, ...a.keywords].some(w => (w ?? "").toLowerCase().includes(words))).sort((a, b) => rank(a) - rank(b)).map(a => app(a, false)).concat(Addons.results.map((r, i) => ({
+                        id: "addon" + i + r.title,
+                        hit: r
+                    })));
         }
         if (!everything) {
             const kept = Settings.pinned.map(id => System.apps.find(a => a.id === id)).filter(a => a);
@@ -60,6 +64,12 @@ Popup {
     function press(row: var): void {
         if (row?.app)
             start(row.app);
+        else if (row?.hit) {
+            Addons.send(row.hit.addon, {
+                press: row.hit.press
+            });
+            done("");
+        }
         else if (row?.folder)
             opened = opened === row.id ? "" : row.id;
     }
@@ -143,7 +153,7 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     width: row.small ? 22 : 34
                     height: width
-                    source: row.line ? "" : row.modelData.folder ? Quickshell.iconPath(menu.kinds.find(k => k[0] === row.modelData.id)[2], "folder") : Quickshell.iconPath(row.modelData.app.icon, "application-x-executable")
+                    source: row.line ? "" : row.modelData.hit ? Quickshell.iconPath(row.modelData.hit.icon || "package-x-generic", "package-x-generic") : row.modelData.folder ? Quickshell.iconPath(menu.kinds.find(k => k[0] === row.modelData.id)[2], "folder") : Quickshell.iconPath(row.modelData.app.icon, "application-x-executable")
                     sourceSize: Qt.size(width, height)
                 }
                 Label {
@@ -151,7 +161,7 @@ Popup {
                     x: (row.modelData.inside ? 26 : 9) + (row.small ? 32 : 46)
                     width: parent.width - x - 30
                     height: parent.height
-                    text: row.modelData.folder ? row.modelData.id : row.modelData.app ? System.title(row.modelData.app) : ""
+                    text: row.modelData.hit ? row.modelData.hit.title : row.modelData.folder ? row.modelData.id : row.modelData.app ? System.title(row.modelData.app) : ""
                 }
                 Label {
                     visible: row.modelData.folder !== undefined

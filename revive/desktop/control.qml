@@ -11,7 +11,7 @@ ShellRoot {
     App {
         id: win
         title: "Control Center"
-        pages: [["net", "Network", "network-wireless-100"], ["blue", "Bluetooth", "network-bluetooth"], ["sound", "Sound", "audio-volume-high"], ["screen", "Screen", "video-display"], ["look", "Look", "preferences-desktop-wallpaper"], ["power", "Power and lock", "system-shutdown"], ["pc", "This PC", "computer"]]
+        pages: [["net", "Network", "network-wireless-100"], ["blue", "Bluetooth", "network-bluetooth"], ["sound", "Sound", "audio-volume-high"], ["screen", "Screen", "video-display"], ["look", "Look", "preferences-desktop-wallpaper"], ["power", "Power and lock", "system-shutdown"], ["addons", "Addons", "preferences-plugin"], ["pc", "This PC", "computer"]]
         page: Quickshell.env("REVIVE_ARGS") || "net"
 
         // --- Network
@@ -489,6 +489,62 @@ ShellRoot {
                 text: "Show new messages"
                 on: !Settings.opt.quiet
                 onPressed: Settings.put("quiet", !Settings.opt.quiet)
+            }
+        }
+
+        // --- Addons
+        Page {
+            visible: win.page === "addons"
+            title: "Addons"
+            Label {
+                width: parent.width
+                wrapMode: Text.Wrap
+                color: Theme.mist
+                text: "Small programs that add widgets, shortcuts and search results. To write one, run `revive addon docs` in the terminal."
+            }
+            Repeater {
+                model: Addons.found
+                Column {
+                    id: addon
+                    required property var modelData
+                    readonly property var mine: Settings.opt.addons[modelData.id] ?? ({})
+                    readonly property var may: ({
+                            web: "the internet",
+                            run: "start programs",
+                            files: "your files"
+                        })
+                    width: parent.width
+                    spacing: 12
+                    Line {
+                        icon: addon.modelData.icon || "preferences-plugin"
+                        name: addon.modelData.name || addon.modelData.id
+                        about: addon.modelData.wrong || addon.modelData.about + (addon.modelData.needs.length > 0 ? " (may use: " + addon.modelData.needs.map(n => addon.may[n]).join(", ") + ")" : "")
+                        on: addon.mine.on === true
+                        Press {
+                            text: addon.mine.on ? "Turn off" : "Turn on"
+                            on: !addon.mine.on
+                            back: Theme.raised
+                            onPressed: Addons.set(addon.modelData.id, {
+                                on: !addon.mine.on
+                            })
+                        }
+                    }
+                    Repeater {
+                        model: addon.mine.on ? addon.modelData.options ?? [] : []
+                        Option {
+                            required property var modelData
+                            x: 14
+                            width: addon.width - 28
+                            option: modelData
+                            value: addon.mine.set?.[modelData.key] ?? modelData.usual
+                            onChanged: v => Addons.set(addon.modelData.id, {
+                                set: Object.assign({}, addon.mine.set, {
+                                    [modelData.key]: v
+                                })
+                            })
+                        }
+                    }
+                }
             }
         }
 

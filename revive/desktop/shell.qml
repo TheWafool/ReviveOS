@@ -22,8 +22,26 @@ ShellRoot {
         function edit(): void {
             root.toggle("edit");
         }
+        function open(what: string): void {
+            root.toggle(what);
+        }
         function quick(): void {
             root.toggle("quick");
+        }
+    }
+
+    IpcHandler {
+        target: "addons"
+        function set(name: string, on: bool): void {
+            Addons.look();
+            Addons.set(name, {
+                on: on
+            });
+        }
+        function key(name: string, number: int): void {
+            Addons.send(name, {
+                key: number
+            });
         }
     }
 
@@ -38,6 +56,7 @@ ShellRoot {
     }
     // The screen settings chosen in the Control Center.
     Component.onCompleted: {
+        Addons.hosting = true;
         for (const [name, [mode, scale]] of Object.entries(Settings.opt.screens))
             Quickshell.execDetached(["wlr-randr", "--output", name, "--mode", mode, "--scale", String(scale)]);
     }
@@ -86,6 +105,13 @@ ShellRoot {
         Editor {
             chosen: root.chosen
             onDone: root.panel = ""
+        }
+    }
+    LazyLoader {
+        active: root.panel.startsWith("addon:")
+        AddonPanel {
+            type: root.panel
+            onFinished: next => root.panel = next
         }
     }
     LazyLoader {

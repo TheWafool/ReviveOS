@@ -39,7 +39,7 @@ Item {
     Loader {
         id: inside
         anchors.fill: parent
-        Component.onCompleted: setSource(me.kinds[me.it.type] ?? "", {
+        Component.onCompleted: setSource(me.it.type.startsWith("addon:") ? "GadgetAddon.qml" : me.kinds[me.it.type] ?? "", {
             gadget: me
         })
     }
