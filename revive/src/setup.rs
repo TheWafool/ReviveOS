@@ -829,6 +829,10 @@ fn settings(target: &Path, a: &Answers, root_id: &str, boot_id: &str, fish: bool
     if let Some((file, text)) = net::saved_wifi() {
         put(&target.join(file), &text, 0o600)?;
     }
+    // The ids that containers without root use inside; useradd continues after these.
+    for f in ["subuid", "subgid"] {
+        put(&etc.join(f), &format!("{}:100000:65536\n", a.user), 0o644)?;
+    }
     let shell = if fish { activate::FISH } else { "/bin/bash" };
     add_user(target, &a.user, &hash_password(&a.password)?, shell)
 }

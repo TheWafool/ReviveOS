@@ -56,10 +56,11 @@ const SERVICES: &[Service] = &[
         files: "d /etc/caddy 0755 root root -\nd /srv/www 0755 root root -\nf /etc/caddy/Caddyfile 0644 root root - # Your web pages go into /srv/www. For HTTPS, replace :80 with your domain.\\n:80 {\\n\\troot * /srv/www\\n\\tfile_server\\n}\\n\nf /srv/www/index.html 0644 root root - <h1>This server works.</h1><p>Put your pages into /srv/www.</p>\\n\n",
     },
     Service {
+        // Finds its modules only from its real folder, not through the link in `sw`.
         package: "postgresql",
         unit: Some("postgresql"),
         about: "PostgreSQL database",
-        run: "Type=notify\nUser=postgres\nGroup=postgres\nStateDirectory=postgresql\nStateDirectoryMode=0700\nRuntimeDirectory=postgresql\nExecStartPre={sw}/bin/bash -c 'test -e /var/lib/postgresql/data/PG_VERSION || {sw}/bin/initdb -D /var/lib/postgresql/data --auth-local=peer --auth-host=scram-sha-256 -E UTF8 --locale=C.UTF-8'\nExecStart={sw}/bin/postgres -D /var/lib/postgresql/data -k /run/postgresql\nKillSignal=SIGINT\nKillMode=mixed\nTimeoutSec=120\nOOMScoreAdjust=-500\n",
+        run: "Type=notify\nUser=postgres\nGroup=postgres\nStateDirectory=postgresql\nStateDirectoryMode=0700\nRuntimeDirectory=postgresql\nExecStartPre={sw}/bin/bash -c 'test -e /var/lib/postgresql/data/PG_VERSION || $(readlink -f {sw}/bin/initdb) -D /var/lib/postgresql/data --auth-local=peer --auth-host=scram-sha-256 -E UTF8 --locale=C.UTF-8'\nExecStart={sw}/bin/bash -c 'exec $(readlink -f {sw}/bin/postgres) -D /var/lib/postgresql/data -k /run/postgresql'\nKillSignal=SIGINT\nKillMode=mixed\nTimeoutSec=120\nOOMScoreAdjust=-500\n",
         users: "u postgres - \"PostgreSQL\" /var/lib/postgresql /run/current-system/sw/bin/bash\n",
         files: "",
     },

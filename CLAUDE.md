@@ -30,8 +30,9 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - Vital `/etc` files are copied to `/nix/revive/good-etc` after every good start and put back if damaged.
 - `/etc` belongs to the user: edited files are kept, a new default goes next to them as `.new`. Our units live in `/run/systemd/system`.
 - **No AI help in Revive** (removed at the user's wish, 2026-12-30: practically useless). Repair has to manage on its own.
+- **Services** (`services.rs`): Nixpkgs packages bring none that work here, so server tools get theirs from this table. The installer turns on what was ticked. There is no firewall yet.
 - **Text screen:** `screen.rs` (character grid, colors, console font), `window.rs` (the one window: lists, forms, buttons, package chooser), `logo.rs`, `splash.rs` (startup animation, its own process). `ui.rs` falls back to plain lines without a real terminal, or with `REVIVE_PLAIN=1`. The console can only use the first 8 colors as backgrounds.
-- **Installer data:** `extras.txt` (package groups) and `keyboards.txt`. Fish becomes the login shell when it is ticked; if a login shell's package goes away, that user gets Bash.
+- **Installer data:** `extras.txt` (package groups, `| home` or `| server` limits a group to an edition; **only free software**, no Steam or Claude Code, user 2026-12-30; `tests/extras.py` checks it and the build stops on a violation) and `keyboards.txt`. Fish becomes the login shell when it is ticked; if a login shell's package goes away, that user gets Bash.
 
 ## Repair kit
 - Ventoy's engine under our menu (`tools/kit/`), plus `/revive-kit/` on the stick: `tools.sqfs` (programs), `ai/` (official Claude Code), `private.vault` (encrypted login), `revive`. Code: `kit.rs`, `other.rs` (repairs other Linux and Windows systems), `vault.rs`.
@@ -41,6 +42,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - One ISO for both editions: the installer's first page asks Home or Server.
 
 ## Build and test
+- `tests/server.sh` installs every server package and checks each service. `tests/apps.sh install|open DIR` does the same for the desktop apps, with photos.
 - Kit: `tests/kit.sh source|make|start` (virtual sticks), `tests/repair-others.sh arch|debian|windows` (breaks and repairs real systems), `tests/kit-ai.py` (looks for traces), `tests/tool.sh` (only the program). `CACHE=unsafe` makes throwaway VMs much faster. `tests/watch.py VM...` shows running VMs live for the user.
 - `tests/update.sh VM` updates a running test PC to the current code. `tests/mirror.py` keeps downloads for tests (`mirror =` in revive.conf). `tests/mouse.py` uses the mouse (exact coordinates, 1280x800). `tools/art/wallpaper.py` draws the wallpaper; icons for built-in apps are in `revive/desktop/data/icons`.
 - `tools/make-catalog.sh` (package list), then `tools/build.sh` (`FAST=1` for a quick, larger ISO). Output: `~/.cache/reviveos/out`. `tools/quick.sh VM` swaps only the program into a running VM.
@@ -52,7 +54,8 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - Secure Boot signing. It also blocks the in-place installer on most Windows PCs.
 - Update pace (leaning to tested batches every week or two).
 - Rules for using cache.nixos.org from another distro: ask them before any public release.
-- BIOS-only PCs are not supported.
+- **BIOS-only PCs are not supported yet, but have to be:** running on old and slow hardware without choking is the point of the distro (user, 2026-12-30). Do it right after build 2. Also test with 2 GB of RAM.
+- **New name:** ReviveOS is taken. Proposed to the user: RespawnOS (recommended), DarumaOS, HeimlichOS, UnchokedOS. Taken or too close: RebirthOS (RebornOS), RegenOS (RengeOS), ResilientOS (Resilient Linux), RuggedOS. Not decided.
 
 ## Next
 - **In-place installer** (after build 1): an app for Windows, later Linux, that shrinks the system, makes its own boot partition and restarts into Revive with the answers. "Replace" also installs next to the old system first, copies and checks the user's files, and removes the old system only later, when the user says so. Watch out for BitLocker, too little space, 100 MB EFI partitions and power loss.
