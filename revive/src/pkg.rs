@@ -8,6 +8,7 @@ use crate::version::{App, System, Version, now};
 use crate::{activate, closed, config, flat, say, sys};
 use anyhow::{Context, Result, bail, ensure};
 use std::fs::{self, File};
+use std::io::{self, IsTerminal};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -124,7 +125,10 @@ pub fn main(args: &[String]) -> Result<()> {
         {
             ui::warn(&format!("Apps from Flathub stay as they are: {e:#}"));
         }
-        let e = Command::new("sudo").arg("pkg").args(args).exec();
+        // Started from a window, the desktop's password window asks.
+        let window = !io::stdin().is_terminal() && std::env::var_os("WAYLAND_DISPLAY").is_some();
+        let mut ask = Command::new(if window { "pkexec" } else { "sudo" });
+        let e = ask.arg("/run/current-system/bin/pkg").args(args).exec();
         bail!("this needs administrator rights: {e}");
     }
     let _lock = lock()?;

@@ -607,7 +607,7 @@ ShellRoot {
                 Press {
                     text: "Update"
                     on: true
-                    onPressed: work.start("Updating", ["pkg", "update", "-y"])
+                    onPressed: work.start("Updating", ["pkg", "update", "-y"], true)
                 }
             }
             Line {
