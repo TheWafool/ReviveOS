@@ -1,8 +1,9 @@
 import QtQuick
 import Quickshell
-import Quickshell.Wayland
+import Quickshell.Io
 
-// Small live pictures of an app's windows, above its place on the taskbar.
+// Small pictures of an app's windows, above its place on the taskbar. `grim` takes them, because
+// Quickshell's own live pictures need the graphics driver.
 PopupWindow {
     id: me
 
@@ -60,6 +61,7 @@ PopupWindow {
                 Rectangle {
                     id: card
                     required property var modelData
+                    required property int index
                     width: 216
                     height: 164
                     radius: Theme.control
@@ -88,15 +90,39 @@ PopupWindow {
                         height: 124
                         radius: 3
                         color: Theme.sunken
-                        ScreencopyView {
+                        clip: true
+                        Image {
                             id: picture
-                            anchors.centerIn: parent
-                            captureSource: me.visible ? card.modelData : null
-                            live: true
-                            constraintSize: Qt.size(200, 124)
+                            property int shots: 0
+                            // Two files in turn, so that a half-written one is never shown.
+                            readonly property string file: Quickshell.env("XDG_RUNTIME_DIR") + "/revive-window-" + card.index + "-"
+                            anchors.fill: parent
+                            fillMode: Image.PreserveAspectFit
+                            mipmap: true
+                            cache: false
+                        }
+                        Process {
+                            id: shot
+                            running: me.visible
+                            // Windows with the same name are told apart by their order.
+                            command: ["revive", "window-picture", card.modelData?.appId ?? "", card.modelData?.title ?? "", String(me.windows.slice(0, card.index).filter(w => w.title === card.modelData?.title && w.appId === card.modelData?.appId).length), picture.file + picture.shots % 2 + ".png"]
+                            onExited: code => {
+                                if (code !== 0)
+                                    return;
+                                // Empty first, or the same name would not be read again.
+                                picture.source = "";
+                                picture.source = "file://" + picture.file + picture.shots % 2 + ".png";
+                                picture.shots++;
+                            }
+                        }
+                        Timer {
+                            running: me.visible
+                            repeat: true
+                            interval: 1000
+                            onTriggered: shot.running = true
                         }
                         Label {
-                            visible: !picture.hasContent
+                            visible: picture.status !== Image.Ready
                             anchors.centerIn: parent
                             text: card.modelData?.minimized ? "Minimized" : ""
                             color: Theme.mist

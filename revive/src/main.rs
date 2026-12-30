@@ -3,7 +3,7 @@
 
 use revive::{
     activate, addon, auto, boot, chess, closed, desktop, files, guard, init, kit, modules, net,
-    pkg, repair, screen, setup, splash, sys, term, ui, version,
+    pkg, preview, repair, screen, setup, splash, sys, term, ui, version,
 };
 use std::path::Path;
 
@@ -91,6 +91,9 @@ fn main() {
             Some(("guard", _)) => guard::run(),
             Some(("files", r)) => files::main(r),
             Some(("chess-host", _)) => chess::host(),
+            Some(("window-picture", [app, title, nth, out])) => {
+                preview::take(app, title, nth.parse().unwrap_or(0), Path::new(out))
+            }
             Some(("term-host", r)) => term::host(r),
             Some(("choke", r)) => guard::send(r),
             Some(("rescue-start", _)) => init::rescue_start(),
