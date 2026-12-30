@@ -46,8 +46,22 @@ pub fn run() -> ! {
     }
 }
 
+/// The links every system expects in /dev, which the kernel does not make.
+pub fn dev_links() {
+    for (to, name) in [
+        ("/proc/self/fd", "fd"),
+        ("/proc/self/fd/0", "stdin"),
+        ("/proc/self/fd/1", "stdout"),
+        ("/proc/self/fd/2", "stderr"),
+    ] {
+        // Already there is fine.
+        let _ = std::os::unix::fs::symlink(to, Path::new("/dev").join(name));
+    }
+}
+
 fn start() -> Result<std::convert::Infallible> {
     mount("devtmpfs", "/dev", "devtmpfs", libc::MS_NOSUID, "mode=0755")?;
+    dev_links();
     use_console();
     mount("proc", "/proc", "proc", 0, "")?;
     mount("sysfs", "/sys", "sysfs", 0, "")?;

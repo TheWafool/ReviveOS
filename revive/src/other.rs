@@ -456,10 +456,16 @@ fn windows_boot(f: &Found, root: &Path) -> usize {
             "Windows' own copy of its boot files is damaged too"
         );
         if !store {
-            keep_old(&ms.join("BCD"))?;
-            let _ = fs::remove_file(ms.join("BCD"));
+            // The script would copy into an existing folder instead of over it.
+            let old = ms.with_file_name("Boot.revive-old");
+            let moved = ms.is_dir() && !old.exists();
+            if moved {
+                fs::rename(&ms, &old).context("setting the damaged boot files aside")?;
+            } else if ms.is_dir() {
+                fs::remove_dir_all(&ms)?;
+            }
             // Copies the files and writes a new list of systems, as Windows' bcdboot does.
-            sys::run(
+            let made = sys::run(
                 "bcd-sys",
                 &[
                     "-f",
@@ -468,8 +474,12 @@ fn windows_boot(f: &Found, root: &Path) -> usize {
                     &m.0.0.to_string_lossy(),
                     &root.to_string_lossy(),
                 ],
-            )
-            .context("rebuilding Windows' boot files")?;
+            );
+            if made.is_err() && moved {
+                let _ = fs::remove_dir_all(&ms);
+                let _ = fs::rename(&old, &ms);
+            }
+            made.context("rebuilding Windows' boot files")?;
             ensure!(
                 hive_ok(&ms.join("BCD")),
                 "the new boot list is not complete"
@@ -601,6 +611,7 @@ struct Open {
 
 impl Open {
     fn new(f: &Found) -> Result<Self> {
+        crate::init::dev_links();
         let opts = match (f.fs.as_str(), f.sub.as_str()) {
             ("btrfs", "") => "subvolid=5".to_owned(),
             ("btrfs", s) => format!("subvol={s}"),
@@ -794,6 +805,36 @@ fn linux(f: &Found) -> Result<usize> {
             failed += step(&format!("Opening {p}"), Err(e));
         }
     }
+    // Some systems find their boot partition by its type and do not list it.
+    let hidden = if places
+        .iter()
+        .any(|p| o.root.join(&p[1..]).join("EFI").is_dir())
+    {
+        None
+    } else {
+        boot_partition(&f.dev)
+    };
+    if let Some(esp) = &hidden {
+        // /boot itself only if the kernels are not on the main partition.
+        let own = fs::read_dir(o.root.join("boot"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .next()
+            .is_some();
+        let at = if !own {
+            "/boot"
+        } else if o.root.join("efi").is_dir() {
+            "/efi"
+        } else {
+            "/boot/efi"
+        };
+        fs::create_dir_all(o.root.join(&at[1..]))?;
+        match o.run(&format!("mount -t vfat '{}' {at}", esp.display())) {
+            Ok(_) => places.push(at),
+            Err(e) => failed += step("Opening the boot partition", Err(e)),
+        }
+    }
     let free = store::free_space(&o.root)?;
     if free < 200 << 20 {
         ui::warn(&format!(
@@ -863,22 +904,60 @@ fn kernels(o: &Open) -> Result<String> {
     })
 }
 
+/// `-u` alone does nothing for a start file that is gone, and old versions refuse `-c` for one
+/// that exists.
+const DEBIAN_INITRAMFS: &str = "set -e; for k in /boot/vmlinuz-*; do v=${k#/boot/vmlinuz-}; \
+    [ -d /lib/modules/$v ] || continue; \
+    update-initramfs -c -k $v || update-initramfs -u -k $v; done";
+
+fn kernels_without_start_files(root: &Path) -> Vec<String> {
+    // Unified files hold their own.
+    if ["boot/EFI/Linux", "efi/EFI/Linux", "boot/efi/EFI/Linux"]
+        .iter()
+        .any(|d| fs::read_dir(root.join(d)).is_ok_and(|mut l| l.next().is_some()))
+    {
+        return Vec::new();
+    }
+    let boot = root.join("boot");
+    let mut lost: Vec<String> = fs::read_dir(&boot)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Some(e.file_name().to_str()?.strip_prefix("vmlinuz-")?.to_owned()))
+        .filter(|v| {
+            ![
+                format!("initramfs-{v}.img"),
+                format!("initrd.img-{v}"),
+                format!("initrd-{v}"),
+            ]
+            .iter()
+            .any(|n| boot.join(n).metadata().is_ok_and(|m| m.len() > 0))
+        })
+        .collect();
+    lost.sort();
+    lost
+}
+
 fn initramfs(o: &Open) -> Result<String> {
     for (program, line) in [
         ("limine-mkinitcpio", "limine-mkinitcpio"),
         ("mkinitcpio", "mkinitcpio -P"),
-        ("update-initramfs", "update-initramfs -u -k all"),
+        ("update-initramfs", DEBIAN_INITRAMFS),
         ("dracut", "dracut --regenerate-all --force"),
     ] {
         if o.has(program) {
             // mkinitcpio also fails for a missing optional part, with working files.
-            return match o.run(line) {
-                Ok(_) => Ok("rebuilt".into()),
+            let note = match o.run(line) {
+                Ok(_) => "rebuilt",
                 Err(e) if format!("{e}").contains("Image generation successful") => {
-                    Ok("rebuilt, with warnings".into())
+                    "rebuilt, with warnings"
                 }
-                Err(e) => Err(e),
+                Err(e) => return Err(e),
             };
+            // Some of them report success without having written anything.
+            let lost = kernels_without_start_files(&o.root);
+            ensure!(lost.is_empty(), "still missing for {}", lost.join(", "));
+            return Ok(note.into());
         }
     }
     Ok("this system makes them another way".into())
@@ -951,6 +1030,12 @@ fn loader(o: &Open, f: &Found, places: &[&str]) -> Result<String> {
             o.run(&format!(
                 "grub-install --target=x86_64-efi --efi-directory={esp}{id}"
             ))?;
+            // The file a PC starts when it has lost its own list of systems.
+            if !o.root.join(&esp[1..]).join("EFI/BOOT/BOOTX64.EFI").exists() {
+                o.run(&format!(
+                    "grub-install --target=x86_64-efi --efi-directory={esp} --removable"
+                ))?;
+            }
         }
     } else if let Ok((disk, _)) = disks::split_partition(&f.dev) {
         o.run(&format!("{grub}-install --target=i386-pc {disk}"))?;
@@ -1010,6 +1095,24 @@ fn inside_terminal(f: &Found) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kernels_need_their_start_files() {
+        let root = std::env::temp_dir().join(format!("revive-start-files-{}", std::process::id()));
+        let boot = root.join("boot");
+        fs::create_dir_all(&boot).unwrap();
+        for (n, text) in [
+            ("vmlinuz-linux", "k"),
+            ("initramfs-linux.img", "i"),
+            ("vmlinuz-6.12", "k"),
+            ("vmlinuz-6.13", "k"),
+            ("initrd.img-6.13", ""),
+        ] {
+            fs::write(boot.join(n), text).unwrap();
+        }
+        assert_eq!(kernels_without_start_files(&root), ["6.12", "6.13"]);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn missing_drives_are_turned_off() {
