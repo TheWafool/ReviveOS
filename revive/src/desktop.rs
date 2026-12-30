@@ -246,12 +246,23 @@ fn keep(id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Menu entries and icons of the built-in apps. They come first.
+pub fn data_dirs() -> String {
+    ["data", "games", "music"]
+        .map(|d| format!("{HERE}/{d}"))
+        .join(":")
+}
+
 /// Starts the desktop for the user who just logged in.
 pub fn session() -> Result<()> {
     if let Some(home) = std::env::var_os("HOME") {
         folders(Path::new(&home));
     }
-    let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    let mut data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    // The login shell sets this, unless the user has changed its settings.
+    if !data.contains(HERE) {
+        data = format!("{}:{data}", data_dirs());
+    }
     // A copy, because addons can add shortcuts to it.
     let config = crate::addon::runtime_labwc()?;
     fs::create_dir_all(&config)?;
@@ -261,11 +272,7 @@ pub fn session() -> Result<()> {
             .context("preparing the desktop's settings")?;
     }
     let done = Command::new("labwc")
-        // Ours first: it holds icons for the built-in apps.
-        .env(
-            "XDG_DATA_DIRS",
-            format!("{HERE}/data:{HERE}/games:{HERE}/music:{data}"),
-        )
+        .env("XDG_DATA_DIRS", data)
         .args(["-m", "-C"])
         .arg(&config)
         .env("XDG_CURRENT_DESKTOP", "Revive:wlroots")

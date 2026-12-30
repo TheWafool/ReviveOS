@@ -49,6 +49,7 @@ fn pam_with_keyring() -> Kind {
 }
 
 fn files() -> Vec<(&'static str, Kind)> {
+    let own = crate::desktop::data_dirs();
     let text = |s: &str| Kind::File(0o644, s.to_owned());
     let version = env!("CARGO_PKG_VERSION");
     vec![
@@ -92,7 +93,7 @@ fn files() -> Vec<(&'static str, Kind)> {
                 format!(
                     "# System-wide settings for login shells. Your own go in ~/.profile.\n\
                      export PATH=\"$HOME/.local/bin:/run/wrappers/bin:{SW}/bin\"\n\
-                     export XDG_DATA_DIRS=\"$HOME/.local/share:$HOME/.local/share/flatpak/exports/share:/usr/local/share:{SW}/share\"\n\
+                     export XDG_DATA_DIRS=\"{own}:$HOME/.local/share:$HOME/.local/share/flatpak/exports/share:/usr/local/share:{SW}/share\"\n\
                      export XDG_CONFIG_DIRS=\"/etc/xdg:{SW}/etc/xdg\"\n\
                      export TERMINFO_DIRS=\"{SW}/share/terminfo\"\n\
                      export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt\n\

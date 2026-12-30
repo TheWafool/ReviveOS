@@ -177,6 +177,7 @@ impl System {
             &sw.join("share"),
             &["doc", "info", "gtk-doc"],
         )?;
+        self.index_types(&sw.join("share/applications"))?;
         self.merge(&find("etc/xdg"), &sw.join("etc/xdg"), &[])?;
         self.merge(&find("lib/locale"), &sw.join("lib/locale"), &[])?;
         self.merge(&find("lib/firmware"), &sw.join("lib/firmware"), &[])?;
@@ -207,6 +208,9 @@ impl System {
                 self.merge(&dirs, &tmp.join("graphics").join(sub), &[])?;
             }
             crate::desktop::write(&tmp.join("desktop"), |n| v.apps.iter().any(|a| a.name == n))?;
+            for part in ["data", "games", "music"] {
+                self.index_types(&tmp.join("desktop").join(part).join("applications"))?;
+            }
         }
 
         // Everything systemd and udev read at runtime, gathered from all packages.
@@ -370,6 +374,46 @@ impl System {
         Ok(())
     }
 
+    /// Writes down which app opens which kind of file. Without this list, apps are not offered
+    /// for the files they can open.
+    fn index_types(&self, dir: &Path) -> Result<()> {
+        // A link to the folder of a single package cannot be added to.
+        if !fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+            return Ok(());
+        }
+        let mut types: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut files: Vec<PathBuf> = fs::read_dir(dir)?.flatten().map(|e| e.path()).collect();
+        files.sort();
+        for f in files
+            .iter()
+            .filter(|f| f.extension().is_some_and(|e| e == "desktop"))
+        {
+            // Links lead to packages, which may be on a mounted drive during an installation.
+            let file = match fs::read_link(f) {
+                Ok(to) => self.real(&to).map(|r| self.at(&r)),
+                Err(_) => Some(f.clone()),
+            };
+            let Some(text) = file.and_then(|f| fs::read_to_string(f).ok()) else {
+                continue;
+            };
+            let name = f.file_name().unwrap_or_default().to_string_lossy();
+            for kind in types_of(&text) {
+                let apps = types.entry(kind.to_owned()).or_default();
+                if !apps.iter().any(|a| *a == name) {
+                    apps.push(name.clone().into_owned());
+                }
+            }
+        }
+        let mut out = "[MIME Cache]\n".to_owned();
+        for (kind, apps) in types {
+            out += &format!("{kind}={};\n", apps.join(";"));
+        }
+        let to = dir.join("mimeinfo.cache");
+        // It may be a link to the list of one package.
+        let _ = fs::remove_file(&to);
+        fs::write(&to, out).context("writing the list of file types")
+    }
+
     /// Services can have second names: links to another file in the same folder. They have
     /// to stay that way, or systemd takes them for two separate services.
     fn alias(&self, path: &Path) -> Option<PathBuf> {
@@ -447,9 +491,27 @@ pub fn relink(target: &Path, link: &Path) -> Result<()> {
     fs::rename(&tmp, link).with_context(|| format!("linking {}", link.display()))
 }
 
+/// The kinds of files an app opens, from its menu entry.
+fn types_of(entry: &str) -> impl Iterator<Item = &str> {
+    entry
+        .lines()
+        // Later parts describe extra actions.
+        .take_while(|l| !l.starts_with("[Desktop Action"))
+        .filter_map(|l| l.strip_prefix("MimeType="))
+        .flat_map(|l| l.split(';'))
+        .map(str::trim)
+        .filter(|t| t.contains('/'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_types_of_an_app() {
+        let t = "[Desktop Entry]\nName=X\nMimeType=audio/ogg;audio/flac;\n[Desktop Action a]\nMimeType=no/no;\n";
+        assert_eq!(types_of(t).collect::<Vec<_>>(), ["audio/ogg", "audio/flac"]);
+    }
 
     fn fake() -> (System, Base) {
         let root =
