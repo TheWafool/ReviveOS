@@ -99,7 +99,7 @@ fn files() -> Vec<(&'static str, Kind)> {
             Kind::File(
                 0o440,
                 format!(
-                    "Defaults secure_path=\"/run/wrappers/bin:{SW}/bin\"\nDefaults env_keep += \"TERMINFO_DIRS SSL_CERT_FILE NIX_SSL_CERT_FILE EDITOR\"\nroot ALL=(ALL:ALL) ALL\n%wheel ALL=(ALL:ALL) ALL\n@includedir /etc/sudoers.d\n"
+                    "Defaults secure_path=\"/run/wrappers/bin:{SW}/bin\"\nDefaults env_keep += \"TERMINFO_DIRS SSL_CERT_FILE NIX_SSL_CERT_FILE EDITOR\"\nDefaults lecture=never\nroot ALL=(ALL:ALL) ALL\n%wheel ALL=(ALL:ALL) ALL\n@includedir /etc/sudoers.d\n"
                 ),
             ),
         ),
@@ -148,23 +148,10 @@ fn files() -> Vec<(&'static str, Kind)> {
             "systemd/timesyncd.conf.d/10-revive.conf",
             text("[Time]\nFallbackNTP=0.pool.ntp.org 1.pool.ntp.org 2.pool.ntp.org\n"),
         ),
-        (
-            "dbus-1/system.conf",
-            Kind::File(
-                0o644,
-                format!(
-                    "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n<busconfig>\n  <include>{SW}/share/dbus-1/system.conf</include>\n  <servicedir>{SW}/share/dbus-1/system-services</servicedir>\n  <includedir>{SW}/share/dbus-1/system.d</includedir>\n  <includedir>/etc/dbus-1/system.d</includedir>\n</busconfig>\n"
-                ),
-            ),
-        ),
+        ("dbus-1/system.conf", text(include_str!("dbus-system.conf"))),
         (
             "dbus-1/session.conf",
-            Kind::File(
-                0o644,
-                format!(
-                    "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n<busconfig>\n  <include>{SW}/share/dbus-1/session.conf</include>\n  <servicedir>{SW}/share/dbus-1/services</servicedir>\n</busconfig>\n"
-                ),
-            ),
+            text(include_str!("dbus-session.conf")),
         ),
         (
             "NetworkManager/NetworkManager.conf",
@@ -367,7 +354,7 @@ pub fn add_units(run: &Path) -> Result<()> {
     fs::create_dir_all(&users)?;
     fs::write(
         users.join("revive.conf"),
-        "g networkmanager - -\nu messagebus - \"D-Bus\" /run/dbus\ng systemd-journal - -\n",
+        "g networkmanager - -\ng wpa_supplicant - -\ng systemd-journal - -\n",
     )?;
     let tmp = run.join("tmpfiles.d");
     fs::create_dir_all(&tmp)?;

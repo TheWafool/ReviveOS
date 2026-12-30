@@ -110,13 +110,15 @@ pub fn at_boot(number: u32) -> Result<()> {
     relink(&dir, Path::new("/run/current-system"))?;
     relink(&dir, Path::new("/run/booted-system"))?;
     // Each step on its own, so one failure does not skip the rest.
-    let steps: [(&str, Result<()>); 6] = [
+    let steps: [(&str, Result<()>); 8] = [
+        ("machine id", machine_id(Path::new("/"))),
         ("usual folders", usual_links(Path::new("/"))),
         ("settings", etc::sync(Path::new("/")).map(|_| ())),
         ("services", runtime_links(&sys, number)),
         ("root programs", root_programs(&sys, number)),
         ("users", users(Path::new("/"))),
         ("kernel settings", kernel_settings()),
+        ("hardware names", hardware_names()),
     ];
     if sys.current().map(|v| v.number).ok() != Some(number) {
         // An older system was started from the boot menu: make it the current one.
@@ -128,6 +130,34 @@ pub fn at_boot(number: u32) -> Result<()> {
         .collect();
     ensure!(failed.is_empty(), "{}", failed.join("; "));
     Ok(())
+}
+
+/// Without this id systemd takes the PC for one fresh from the factory and turns on
+/// every service it knows.
+fn machine_id(root: &Path) -> Result<()> {
+    let path = root.join("etc/machine-id");
+    let id = fs::read_to_string(&path).unwrap_or_default();
+    if id.trim().len() == 32 && id.trim().chars().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(());
+    }
+    let new = fs::read_to_string("/proc/sys/kernel/random/uuid")?.replace('-', "");
+    crate::store::remove(&path)?;
+    crate::store::write_atomic(&path, new.as_bytes())?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+    Ok(())
+}
+
+/// Device names and quirks for udev, compiled once for every new system.
+fn hardware_names() -> Result<()> {
+    let base = fs::read_link("/run/current-system/systemd")?;
+    let mark = Path::new("/var/lib/revive/hwdb");
+    let base = base.to_string_lossy();
+    if Path::new("/etc/udev/hwdb.bin").exists() && fs::read_to_string(mark).is_ok_and(|m| m == base)
+    {
+        return Ok(());
+    }
+    sys::run("/run/current-system/systemd/bin/systemd-hwdb", &["update"])?;
+    store::write_atomic(mark, base.as_bytes())
 }
 
 fn kernel_settings() -> Result<()> {
@@ -160,9 +190,6 @@ pub fn users(root: &Path) -> Result<()> {
             fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
         }
     }
-    if fs::symlink_metadata(root.join("etc/machine-id")).is_err() {
-        fs::write(root.join("etc/machine-id"), "uninitialized\n")?;
-    }
     sys::run("/run/current-system/systemd/bin/systemd-sysusers", &[])?;
     Ok(())
 }
@@ -174,7 +201,8 @@ pub fn at_install(number: u32) -> Result<()> {
     usual_links(Path::new("/"))?;
     etc::sync(Path::new("/"))?;
     runtime_links(&sys, number)?;
-    users(Path::new("/"))
+    users(Path::new("/"))?;
+    hardware_names()
 }
 
 /// Switches the running system to another version with the same base.

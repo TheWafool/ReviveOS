@@ -1,5 +1,5 @@
 #!/bin/bash
-# vm.sh start NAME [iso|usb|disk] | run NAME SECONDS 'COMMAND' | shot NAME FILE.png | keys NAME KEY... | log NAME | stop NAME
+# vm.sh start NAME [iso|usb|disk] | run NAME SECONDS 'COMMAND' | login NAME USER PASSWORD | shot NAME FILE.png | keys NAME KEY... | log NAME | stop NAME
 # Runs a test PC without a window. Commands go to a root shell on its serial port.
 set -u
 dir=$HOME/.cache/reviveos/vm; out=$HOME/.cache/reviveos/out; name=$2; d=$dir/$name; mkdir -p "$d"
@@ -55,6 +55,26 @@ while time.time() < end:
 text = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]|\r", "", buf.decode(errors="replace"))
 print("\n".join(text.split("\n")[1:]).replace(f"done-{tag}-", "exit "))
 if time.time() >= end: raise SystemExit("time ran out")
+P
+  ;;
+login)                                       # login NAME USER PASSWORD: ends in a root shell
+  python3 - "$d/serial" "$3" "$4" <<'P'
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.settimeout(0.3); buf = b""
+def until(words, limit, poke=False):
+    global buf
+    end = time.time() + limit; last = 0
+    while time.time() < end:
+        if poke and time.time() - last > 3: s.sendall(b"\r"); last = time.time()
+        try: buf += s.recv(65536)
+        except TimeoutError: pass
+        if any(w in buf for w in words): buf = b""; return
+    print(buf.decode(errors="replace")[-1500:]); raise SystemExit(f"never saw {words}")
+until([b"login: "], 60, True); s.sendall(sys.argv[2].encode() + b"\r")
+until([b"assword"], 10); s.sendall(sys.argv[3].encode() + b"\r")
+until([b"$ "], 15); s.sendall(b"sudo -i\r")
+until([b"password for"], 10); s.sendall(sys.argv[3].encode() + b"\r")
+until([b"# "], 10); print("logged in")
 P
   ;;
 shot) mon "screendump $d/s.ppm"; sleep 0.5; magick "$d/s.ppm" -resize 1000x "$3" ;;
