@@ -1,0 +1,42 @@
+# The packages every ReviveOS system is made of. Prints store paths, no Nix knowledge needed later.
+{ nixpkgs }:
+let
+  p = import nixpkgs { system = "x86_64-linux"; config = { }; overlays = [ ]; };
+  path = x: builtins.unsafeDiscardStringContext "${x}";
+  kernel = p.linuxKernel.kernels.linux_7_3;
+  rescueKernel = p.linuxKernel.kernels.linux_6_18;
+in
+{
+  base = {
+    systemd = path p.systemd;
+    kernel = path kernel;
+    modules = path kernel.modules;
+    firmware = path p.linux-firmware;
+    glibc = path p.glibc;
+    tzdata = path p.tzdata;
+    cacert = path p.cacert;
+    packages = map path ([
+      # Order matters: the first package that has a file wins.
+      p.shadow p.shadow.su p.sudo
+      p.util-linux.bin p.util-linux.mount p.util-linux.login p.util-linux.swap
+      p.bashInteractive p.coreutils p.findutils p.gnugrep p.gnused p.gawk p.diffutils
+      p.gnutar p.gzip p.xz.bin p.bzip2.bin p.zstd.bin p.less p.nano p.which p.file
+      p.procps p.iproute2 p.iputils p.kmod p.kbd p.ncurses
+      p.btrfs-progs p.dosfstools p.efibootmgr p.pciutils p.usbutils
+      p.dbus p.networkmanager p.wpa_supplicant p.linux-pam p.curl.bin p.man-db
+    ]);
+  };
+  rescue = {
+    kernel = path rescueKernel;
+    modules = path rescueKernel.modules;
+    firmware = path p.linux-firmware;
+    busybox = path p.pkgsStatic.busybox;
+    tzdata = path p.tzdata;
+    stub = path p.systemd;
+    packages = map path [
+      p.bashInteractive p.util-linux.bin p.util-linux.mount p.btrfs-progs p.dosfstools
+      p.efibootmgr p.wpa_supplicant p.dhcpcd p.nano p.ncurses
+    ];
+  };
+  tools = map path [ p.xorriso p.squashfsTools p.musl.dev ];
+}

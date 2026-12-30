@@ -1,0 +1,513 @@
+//! The `pkg` command.
+
+use crate::boot::Boot;
+use crate::catalog::{self, Catalog, Package};
+use crate::store::{self, Store};
+use crate::ui::{self, size};
+use crate::version::{App, System, Version, now};
+use crate::{activate, closed, config, sys};
+use anyhow::{Context, Result, bail, ensure};
+use std::fs::{self, File};
+use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const HELP: &str = "pkg: install and update software
+
+  pkg search WORDS      find packages
+  pkg install NAME...   install packages
+  pkg remove NAME...    remove packages
+  pkg list              what you installed
+  pkg info NAME         details about a package
+  pkg update            update the system and all packages
+  pkg undo [NUMBER]     go back to the previous version, or to a chosen one
+  pkg history           all versions you can go back to
+  pkg clean             free disk space from old versions
+
+Add -y to install, remove, update, undo or clean to skip the question.";
+
+pub fn main(args: &[String]) -> Result<()> {
+    let yes = args.iter().any(|a| a == "-y" || a == "--yes");
+    let words: Vec<String> = args
+        .iter()
+        .filter(|a| !a.starts_with('-'))
+        .cloned()
+        .collect();
+    let Some((command, rest)) = words.split_first() else {
+        println!("{HELP}");
+        return Ok(());
+    };
+    let sys = System::new("/");
+    match command.as_str() {
+        "search" | "s" => return search(&sys, &rest.join(" ")),
+        "list" | "ls" => return list(&sys),
+        "info" => return info(&sys, rest),
+        "history" => return history(&sys),
+        "install" | "i" | "add" | "remove" | "rm" | "update" | "up" | "undo" | "clean" => {}
+        "help" => {
+            println!("{HELP}");
+            return Ok(());
+        }
+        other => bail!("unknown command {other}. Run `pkg help` to see them all."),
+    }
+    if !sys::is_root() {
+        let e = Command::new("sudo").arg("pkg").args(args).exec();
+        bail!("this needs administrator rights: {e}");
+    }
+    let _lock = lock()?;
+    match command.as_str() {
+        "install" | "i" | "add" => install(&sys, rest, yes),
+        "remove" | "rm" => remove(&sys, rest, yes),
+        "update" | "up" => update(&sys, yes),
+        "undo" => {
+            let to = rest
+                .first()
+                .map(|n| n.parse().context("give a version number"))
+                .transpose()?;
+            undo(&sys, to, yes)
+        }
+        _ => clean(&sys, yes),
+    }
+}
+
+/// Only one change at a time.
+fn lock() -> Result<File> {
+    let f = File::create("/run/revive.lock")?;
+    // SAFETY: the descriptor is open for as long as the lock is held.
+    let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    ensure!(rc == 0, "another install or update is still running");
+    Ok(f)
+}
+
+/// The system number this PC was started with.
+fn booted() -> Option<u32> {
+    sys::cmdline_value("revive.system")?.parse().ok()
+}
+
+pub fn boot_for(sys: &System) -> Result<Boot<'_>> {
+    let id = sys::cmdline_value("revive.root").context("the system disk is unknown")?;
+    // Opening the folder makes the boot partition mount itself.
+    fs::read_dir(sys.root.join("boot"))?.next();
+    ensure!(
+        fs::read_to_string("/proc/mounts")?
+            .lines()
+            .any(|l| l.contains(" /boot vfat ")),
+        "the boot partition is not mounted"
+    );
+    Ok(Boot {
+        sys,
+        esp: sys.root.join("boot"),
+        root_uuid: id,
+    })
+}
+
+/// Writes `v` and makes it current, in the order that is safe if power is lost.
+pub fn apply(
+    sys: &System,
+    v: &Version,
+    tool: &Path,
+    boot: Option<&Boot>,
+    tested: bool,
+) -> Result<()> {
+    sys.create(v, tool)?;
+    if let Some(b) = boot {
+        b.write(v, tested)?;
+    }
+    sys.set_current(v.number)?;
+    if !sys.is_live() {
+        return Ok(());
+    }
+    if booted() == Some(v.system) {
+        activate::live(v.number)
+    } else {
+        ui::good("Restart to use the new system. Until then nothing changes.");
+        Ok(())
+    }
+}
+
+fn tool_of(sys: &System, v: &Version) -> PathBuf {
+    sys.dir(v.number).join("bin/revive")
+}
+
+fn next(sys: &System, from: &Version, reason: String) -> Result<Version> {
+    Ok(Version {
+        number: sys.next_number()?,
+        created: now(),
+        reason,
+        ..from.clone()
+    })
+}
+
+fn to_apps(store: &mut Store, catalog: &Catalog, packages: Vec<Package>) -> Result<Vec<App>> {
+    let open: Vec<String> = packages
+        .iter()
+        .filter(|p| !p.closed)
+        .flat_map(|p| p.paths.clone())
+        .collect();
+    store.fetch(&open)?;
+    packages
+        .into_iter()
+        .map(|p| {
+            let paths = if p.closed {
+                closed::assemble(store, catalog, &p)?
+            } else {
+                p.paths
+            };
+            Ok(App {
+                name: p.name,
+                version: p.version,
+                paths,
+            })
+        })
+        .collect()
+}
+
+fn install(sys: &System, names: &[String], yes: bool) -> Result<()> {
+    ensure!(
+        !names.is_empty(),
+        "say what to install, for example: pkg install firefox"
+    );
+    let cur = sys.current()?;
+    let catalog = Catalog::load(&sys.root, cur.catalog)?;
+    let mut names: Vec<String> = names.to_vec();
+    names.sort();
+    names.dedup();
+    names.retain(|n| {
+        let have = cur.apps.iter().any(|a| a.name == *n);
+        if have {
+            println!("{n} is already installed.");
+        }
+        !have
+    });
+    if names.is_empty() {
+        return Ok(());
+    }
+    let packages = catalog.find(&names)?;
+    let mut store = Store::open(&sys.root)?;
+    let open: Vec<String> = packages
+        .iter()
+        .filter(|p| !p.closed)
+        .flat_map(|p| p.paths.clone())
+        .collect();
+    let (down, disk) = store.cost(&open)?;
+    for p in &packages {
+        let note = if p.closed {
+            "  (closed source, assembled on this PC)"
+        } else {
+            ""
+        };
+        println!("  {} {}{note}", p.name, p.version);
+    }
+    println!("Download {}, up to {} on disk.", size(down), size(disk));
+    if !yes && down > 300_000_000 && !ui::confirm("Install?")? {
+        return Ok(());
+    }
+    let apps = to_apps(&mut store, &catalog, packages)?;
+    let mut v = next(sys, &cur, format!("installed {}", names.join(", ")))?;
+    v.apps.extend(apps);
+    v.apps.sort_by(|a, b| a.name.cmp(&b.name));
+    apply(sys, &v, &tool_of(sys, &cur), None, true)?;
+    ui::good(&format!(
+        "Installed {}. Undo with `pkg undo`.",
+        names.join(", ")
+    ));
+    Ok(())
+}
+
+fn remove(sys: &System, names: &[String], yes: bool) -> Result<()> {
+    ensure!(!names.is_empty(), "say what to remove");
+    let cur = sys.current()?;
+    for n in names {
+        ensure!(
+            cur.apps.iter().any(|a| a.name == *n),
+            "{n} is not something you installed. `pkg list` shows what is."
+        );
+    }
+    if !yes && !ui::confirm(&format!("Remove {}?", names.join(", ")))? {
+        return Ok(());
+    }
+    let mut v = next(sys, &cur, format!("removed {}", names.join(", ")))?;
+    v.apps.retain(|a| !names.contains(&a.name));
+    apply(sys, &v, &tool_of(sys, &cur), None, true)?;
+    ui::good("Removed. The space is freed once you no longer need to undo, or with `pkg clean`.");
+    Ok(())
+}
+
+fn update(sys: &System, yes: bool) -> Result<()> {
+    let server = config::get(&sys.root, "server")
+        .context("no update server is set yet. Add one to /etc/revive/revive.conf")?;
+    let cur = sys.current()?;
+    let Some(catalog) = catalog::update(&sys.root, &server, cur.catalog)? else {
+        ui::good("Everything is up to date.");
+        return Ok(());
+    };
+    let head = &catalog.header;
+    let mut store = Store::open(&sys.root)?;
+    let mut found = Vec::new();
+    let mut kept = Vec::new();
+    for a in &cur.apps {
+        match catalog.find(std::slice::from_ref(&a.name)) {
+            Ok(mut p) => found.push(p.remove(0)),
+            Err(_) => {
+                ui::warn(&format!(
+                    "{} is no longer available. Your version stays.",
+                    a.name
+                ));
+                kept.push(a.clone());
+            }
+        }
+    }
+    for p in &found {
+        if let Some(old) = cur
+            .apps
+            .iter()
+            .find(|a| a.name == p.name && a.version != p.version)
+        {
+            println!("  {} {} -> {}", p.name, old.version, p.version);
+        }
+    }
+    let new_base = head.base != cur.base;
+    let mut want = head.base.paths();
+    want.extend(
+        found
+            .iter()
+            .filter(|p| !p.closed)
+            .flat_map(|p| p.paths.clone()),
+    );
+    let (down, disk) = store.cost(&want)?;
+    println!(
+        "Update from {}{}. Download {}, up to {} on disk.",
+        head.date,
+        if new_base {
+            " with a new base system"
+        } else {
+            ""
+        },
+        size(down),
+        size(disk)
+    );
+    if !yes && !ui::confirm("Update now?")? {
+        return Ok(());
+    }
+    store.fetch(&want)?;
+    let mut apps = to_apps(&mut store, &catalog, found)?;
+    apps.extend(kept);
+    apps.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut v = next(sys, &cur, format!("updated to {}", head.date))?;
+    v.catalog = head.id;
+    v.apps = apps;
+    let mut tool = tool_of(sys, &cur);
+    if let Some(t) = &head.tool {
+        let new = sys.root.join("nix/revive/tool.new");
+        catalog::fetch_tool(&server, t, &new)?;
+        tool = new;
+    }
+    let changed = new_base || fs::read(&tool)? != fs::read(tool_of(sys, &cur))?;
+    if changed {
+        v.base = head.base.clone();
+        v.system = newest_system(sys)? + 1;
+        if v.base.firmware != cur.base.firmware {
+            firmware(sys, &mut store, &v)?;
+        }
+        apply(sys, &v, &tool, Some(&boot_for(sys)?), false)?;
+    } else {
+        apply(sys, &v, &tool, None, true)?;
+    }
+    store::remove(&sys.root.join("nix/revive/tool.new"))?;
+    let freed = sys.clean(&mut store, &[])?;
+    ui::good(&format!(
+        "Updated. Freed {} from old versions.",
+        size(freed)
+    ));
+    Ok(())
+}
+
+pub fn newest_system(sys: &System) -> Result<u32> {
+    Ok(sys.list()?.iter().map(|v| v.system).max().unwrap_or(0))
+}
+
+/// Gets the firmware package only if a device here needs files from it, keeps those
+/// files and drops the rest: the full set is close to 2 GB.
+pub fn firmware(sys: &System, store: &mut Store, v: &Version) -> Result<()> {
+    let modules = sys.root.join(v.base.modules.trim_start_matches('/'));
+    let release = crate::boot::release_of(&modules)?;
+    let dir = modules.join("lib/modules").join(release);
+    let m = crate::modules::Modules::open(&dir)?;
+    let mut wanted = false;
+    for alias in crate::modules::present() {
+        for d in m.for_alias(&alias) {
+            if let Some(p) = m.path_of(&d) {
+                wanted |=
+                    !crate::modules::firmware_of(&crate::modules::read_module(&p)?).is_empty();
+            }
+        }
+    }
+    if !wanted {
+        return Ok(());
+    }
+    println!("Your hardware needs firmware files.");
+    store.fetch(std::slice::from_ref(&v.base.firmware))?;
+    let new = sys.root.join("nix/revive/firmware.new");
+    store::remove(&new)?;
+    let n = activate::pick_firmware(&store.on_disk(&v.base.firmware), &dir, &new)?;
+    let to = sys.root.join("nix/revive/firmware");
+    if n > 0 {
+        store::sync(&new)?;
+        store::remove(&to)?;
+        fs::rename(&new, &to)?;
+    }
+    let mut keep = store.closure(store.entries().map(|e| e.name.clone()).collect::<Vec<_>>());
+    keep.remove(store::base_name(&v.base.firmware));
+    store.clean(&keep)?;
+    ui::good(&format!("Kept {n} firmware files."));
+    Ok(())
+}
+
+pub fn undo_to(sys: &System, target: &Version, boot: Option<&Boot>) -> Result<Version> {
+    let cur = sys.current()?;
+    let mut v = next(sys, target, format!("back to version {}", target.number))?;
+    let same = target.system == cur.system && boot.is_none();
+    if !same {
+        v.system = newest_system(sys)? + 1;
+    }
+    let made;
+    let boot = match (same, boot) {
+        (true, _) => None,
+        (false, Some(b)) => Some(b),
+        (false, None) => {
+            made = boot_for(sys)?;
+            Some(&made)
+        }
+    };
+    apply(sys, &v, &tool_of(sys, target), boot, true)?;
+    Ok(v)
+}
+
+fn undo(sys: &System, to: Option<u32>, yes: bool) -> Result<()> {
+    let cur = sys.current()?;
+    let all = sys.list()?;
+    let target = match to {
+        Some(n) => all
+            .into_iter()
+            .find(|v| v.number == n)
+            .with_context(|| format!("version {n} is gone"))?,
+        None => all
+            .into_iter()
+            .rev()
+            .find(|v| v.number < cur.number)
+            .context("there is nothing to undo")?,
+    };
+    println!(
+        "Going back from: {}\n             to: version {} ({})",
+        cur.reason, target.number, target.reason
+    );
+    if !yes && !ui::confirm("Go back?")? {
+        return Ok(());
+    }
+    undo_to(sys, &target, None)?;
+    ui::good("Done. Your own files were not touched.");
+    Ok(())
+}
+
+fn clean(sys: &System, yes: bool) -> Result<()> {
+    if !yes
+        && !ui::confirm(
+            "Delete old versions except the last few? You cannot go back to deleted ones.",
+        )?
+    {
+        return Ok(());
+    }
+    let mut store = Store::open(&sys.root)?;
+    let running = booted().and_then(|b| sys.list().ok()?.into_iter().rev().find(|v| v.system == b));
+    let also: Vec<u32> = running.iter().map(|v| v.number).collect();
+    let freed = sys.clean(&mut store, &also)?;
+    ui::good(&format!("Freed {}.", size(freed)));
+    Ok(())
+}
+
+fn search(sys: &System, words: &str) -> Result<()> {
+    let cur = sys.current()?;
+    let hits = Catalog::load(&sys.root, cur.catalog)?.search(words, 20)?;
+    if hits.is_empty() {
+        println!("Nothing found for {words}.");
+    }
+    for p in hits {
+        let have = if cur.apps.iter().any(|a| a.name == p.name) {
+            " (installed)"
+        } else {
+            ""
+        };
+        println!("{} {}{have}\n    {}", p.name, p.version, p.about);
+    }
+    Ok(())
+}
+
+fn info(sys: &System, names: &[String]) -> Result<()> {
+    let cur = sys.current()?;
+    for p in Catalog::load(&sys.root, cur.catalog)?.find(names)? {
+        println!("{} {}\n  {}", p.name, p.version, p.about);
+        if let Some(m) = &p.program {
+            println!("  Start it with: {m}");
+        }
+        if p.closed {
+            println!("  Closed source: assembled on this PC from the maker's download.");
+        } else {
+            let (down, disk) = Store::open(&sys.root)?.cost(&p.paths)?;
+            println!("  Download {}, up to {} on disk.", size(down), size(disk));
+        }
+    }
+    Ok(())
+}
+
+fn list(sys: &System) -> Result<()> {
+    let cur = sys.current()?;
+    if cur.apps.is_empty() {
+        println!("You have not installed anything yet. Try `pkg search`.");
+    }
+    for a in cur.apps {
+        println!("{} {}", a.name, a.version);
+    }
+    Ok(())
+}
+
+pub fn date(seconds: u64) -> String {
+    // Days to a calendar date (Howard Hinnant's method). Times are UTC.
+    let z = (seconds / 86400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    let (h, min) = (seconds / 3600 % 24, seconds / 60 % 60);
+    format!(
+        "{y}-{m:02}-{:02} {h:02}:{min:02}",
+        doy - (153 * mp + 2) / 5 + 1
+    )
+}
+
+fn history(sys: &System) -> Result<()> {
+    let cur = sys.current()?.number;
+    for v in sys.list()? {
+        let mark = if v.number == cur { "*" } else { " " };
+        println!(
+            "{mark} {:>4}  {} UTC  {}",
+            v.number,
+            date(v.created),
+            v.reason
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn dates() {
+        assert_eq!(super::date(0), "1970-01-01 00:00");
+        assert_eq!(super::date(1_798_588_800), "2026-12-30 00:00");
+        assert_eq!(super::date(951_782_400), "2000-02-29 00:00");
+    }
+}

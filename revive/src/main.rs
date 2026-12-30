@@ -1,0 +1,73 @@
+//! One small program for everything ReviveOS does itself: starting the PC, managing
+//! packages, installing and repairing. Its name decides which part runs.
+
+use revive::{activate, ai, init, modules, net, pkg, repair, setup, sys, ui};
+use std::path::Path;
+
+const HELP: &str = "revive: repair and look after this system
+
+  revive             menu
+  revive fix-boot    rebuild everything needed to start
+  revive undo        go back to an earlier version
+  revive check       find and fix damaged packages and settings
+  revive ai          ask the small AI helper
+  revive wifi        connect to Wi-Fi (rescue system)
+  revive setup       install ReviveOS (rescue system)
+  revive rescue      restart into the rescue system
+
+To install software, use pkg.";
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let name = args
+        .first()
+        .and_then(|a| Path::new(a).file_name()?.to_str())
+        .unwrap_or("revive");
+    let rest = args.get(1..).unwrap_or_default();
+    if name == "init" && std::process::id() == 1 {
+        init::run();
+    }
+    let result = match name {
+        "modprobe" => init::modprobe(rest),
+        "pkg" => pkg::main(rest),
+        _ => match rest.split_first().map(|(c, r)| (c.as_str(), r)) {
+            None | Some(("rescue-menu", _)) => repair::menu(),
+            Some(("fix-boot", _)) => repair::fix_boot(),
+            Some(("undo", _)) => repair::undo(),
+            Some(("check", _)) => repair::check(),
+            Some(("ai", _)) => ai::main(),
+            Some(("wifi", _)) => net::wifi(),
+            Some(("setup", r)) => setup::main(r),
+            Some(("rescue", _)) => repair::restart_rescue(),
+            Some(("history", _)) => pkg::main(&["history".into()]),
+            Some(("fix-users", _)) => repair::fix_users(),
+            // Used by the system itself.
+            Some(("activate-boot", r)) => match r.first().and_then(|n| n.parse().ok()) {
+                Some(n) => init::activate_boot(n),
+                None => Err(anyhow::anyhow!("no version number")),
+            },
+            Some(("activate-install", r)) => match r.first().and_then(|n| n.parse().ok()) {
+                Some(n) => activate::at_install(n),
+                None => Err(anyhow::anyhow!("no version number")),
+            },
+            Some(("boot-ok", _)) => activate::boot_ok(),
+            Some(("rescue-start", _)) => init::rescue_start(),
+            Some(("rescue-shell", _)) => init::rescue_shell(),
+            Some(("hotplug", _)) => modules::hotplug(Path::new("/")),
+            Some(("help" | "--help" | "-h", _)) => {
+                println!("{HELP}");
+                Ok(())
+            }
+            Some((other, _)) => Err(anyhow::anyhow!(
+                "unknown command {other}. Try `revive help`."
+            )),
+        },
+    };
+    if let Err(e) = result {
+        ui::bad(&format!("{e:#}"));
+        if std::process::id() == 1 {
+            let _ = sys::reboot(false);
+        }
+        std::process::exit(1);
+    }
+}
