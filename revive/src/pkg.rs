@@ -372,6 +372,14 @@ fn update(sys: &System, yes: bool) -> Result<()> {
         return Ok(());
     }
     store.fetch(&want)?;
+    // Closed apps take minutes to assemble. From the same source they would come out the same.
+    if Catalog::load(&sys.root, cur.catalog).is_ok_and(|c| c.header.nixpkgs == head.nixpkgs) {
+        found.retain(|p| {
+            let old = cur.apps.iter().find(|a| a.name == p.name && p.closed);
+            kept.extend(old.cloned());
+            old.is_none()
+        });
+    }
     let mut apps = to_apps(&mut store, &catalog, found)?;
     apps.extend(kept);
     apps.sort_by(|a, b| a.name.cmp(&b.name));

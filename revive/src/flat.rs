@@ -51,6 +51,10 @@ fn ids(names: &[String]) -> Result<Vec<&str>> {
         .collect()
 }
 
+/// Without this, Flatpak downloads Flathub's list of all apps, 54 MB, before every update. Our
+/// store has its own.
+const NO_LIST: &str = "--no-enumerate";
+
 /// Adds Flathub for this user, the first time it is needed.
 fn ready() -> Result<()> {
     if text(&["remotes", "--columns=name"])?
@@ -62,7 +66,7 @@ fn ready() -> Result<()> {
     let dir = std::env::var("XDG_RUNTIME_DIR").context("log in first")?;
     let file = format!("{dir}/flathub.flatpakrepo");
     fs::write(&file, REPO)?;
-    let done = run(&["remote-add", "--if-not-exists", "flathub", &file]);
+    let done = run(&["remote-add", "--if-not-exists", NO_LIST, "flathub", &file]);
     let _ = fs::remove_file(&file);
     done.context("adding Flathub")
 }
@@ -121,6 +125,8 @@ pub fn update() -> Result<()> {
     if list().is_empty() {
         return Ok(());
     }
+    // Also for those who added it before this was there.
+    let _ = run(&["remote-modify", NO_LIST, "flathub"]);
     run(&["update", "-y", "--noninteractive"])
 }
 
