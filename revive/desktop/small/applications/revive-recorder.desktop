@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sound recorder
+Comment=Records your microphone
+Exec=revive app recorder
+Icon=revive-recorder
+Categories=AudioVideo;Audio;Recorder;
+Keywords=microphone;voice;memo;
+StartupWMClass=revive-recorder

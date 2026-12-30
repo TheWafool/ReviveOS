@@ -3,7 +3,7 @@
 
 use revive::{
     activate, addon, auto, boot, chess, closed, desktop, files, guard, init, kit, modules, music,
-    net, pkg, preview, repair, screen, setup, splash, sys, term, ui, version,
+    net, pkg, preview, record, repair, screen, setup, splash, sys, term, ui, version,
 };
 use std::path::Path;
 
@@ -94,6 +94,7 @@ fn main() {
             Some(("window-picture", [app, title, nth, out])) => {
                 preview::take(app, title, nth.parse().unwrap_or(0), Path::new(out))
             }
+            Some(("record-host", [file])) => record::host(Path::new(file)),
             Some(("music-host", _)) => music::host(),
             Some(("music-link", _)) => music::link(),
             Some(("music", r)) => music::command(r),

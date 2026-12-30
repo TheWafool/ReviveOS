@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Works out sums, also with brackets and roots
+Exec=revive app calculator
+Icon=revive-calculator
+Categories=Utility;Calculator;
+Keywords=math;sum;plus;percent;
+StartupWMClass=revive-calculator

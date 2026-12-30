@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Paint
+Comment=Draw, or change a picture
+Exec=revive app paint %F
+Icon=revive-paint
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/jpeg;image/bmp;
+Keywords=draw;picture;image;crop;brush;
+StartupWMClass=revive-paint

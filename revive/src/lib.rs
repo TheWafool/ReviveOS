@@ -23,6 +23,7 @@ pub mod net;
 pub mod other;
 pub mod pkg;
 pub mod preview;
+pub mod record;
 pub mod repair;
 pub mod screen;
 pub mod services;
