@@ -5,7 +5,6 @@ import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
-import "rules/fill.js" as Fill
 
 ShellRoot {
     App {
@@ -17,7 +16,7 @@ ShellRoot {
 
         readonly property string home: Quickshell.env("HOME")
         readonly property string draft: home + "/.local/state/revive/paint.png"
-        readonly property string scrap: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/revive-paint-" + Quickshell.processId + ".png"
+        readonly property string scrap: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/revive-paint-" + Quickshell.processId
         property string file: ""
         readonly property string name: file ? file.split("/").pop() : "New picture"
         property bool changed: false
@@ -94,7 +93,7 @@ ShellRoot {
                     const p = s.parts[k];
                     now.parts[k] = square(p.x / tile, p.y / tile);
                     base.ctx.clearRect(p.x, p.y, tile, tile);
-                    base.ctx.putImageData(p.data, p.x, p.y);
+                    base.ctx.drawImage(p.data, p.x, p.y);
                 }
                 base.requestPaint();
             }
@@ -131,6 +130,7 @@ ShellRoot {
             base.width = w;
             base.height = h;
             base.requestPaint();
+            hold();
         }
         function change(w: int, h: int, stretch: bool): void {
             w = Math.max(1, Math.min(8000, w));
@@ -188,14 +188,54 @@ ShellRoot {
         }
 
         // ---- Files ----
-        function open(path: string): void {
-            loader.then = "open";
-            loader.path = path;
-            loader.source = "";
-            loader.source = "file://" + path.split("/").map(encodeURIComponent).join("/");
+        function open(path: string, draft: bool): void {
+            fetch(["cp", "--", path], d => {
+                drop();
+                steps = [];
+                undone = [];
+                file = draft ? "" : path;
+                changed = draft;
+                stale = false;
+                resize(d.width, d.height, ctx => ctx.drawImage(d, 0, 0));
+                fit();
+            }, () => {
+                if (!draft)
+                    ask.show("This picture cannot be opened", path, null, "All right", () => {});
+            });
+        }
+        // Runs a command that writes a picture, given a new name each time, and hands over its
+        // dots. The canvas remembers pictures by name and would show an old one again.
+        property int count: 0
+        property var got: null
+        property var lost: null
+        function fetch(command: var, then: var, fail: var): void {
+            if (getter.running)
+                return;
+            got = then;
+            lost = fail ?? null;
+            getter.to = scrap + "-" + ++count + ".png";
+            getter.command = [...command, getter.to];
+            getter.running = true;
+        }
+        Process {
+            id: getter
+            property string to
+            stdout: StdioCollector {
+                id: said
+            }
+            onExited: code => {
+                if (code === 0)
+                    base.loadImage("file://" + to);
+                else
+                    win.lost?.();
+            }
         }
         function paste(): void {
-            paster.running = true;
+            fetch(["sh", "-c", 'wl-paste -t image/png > "$1" && test -s "$1"', "sh"], d => {
+                if (d.width > base.width || d.height > base.height)
+                    change(Math.max(d.width, base.width), Math.max(d.height, base.height), false);
+                later.go(() => float_(Math.max(0, -paper.x / zoom), Math.max(0, -paper.y / zoom), d.width, d.height, ctx => ctx.drawImage(d, 0, 0)));
+            });
         }
         function save(): void {
             drop();
@@ -251,47 +291,8 @@ ShellRoot {
             command: ["rm", "-f", win.draft]
         }
         Process {
-            id: paster
-            command: ["sh", "-c", 'wl-paste -t image/png > "$1" && test -s "$1"', "sh", win.scrap]
-            onExited: code => {
-                if (code !== 0)
-                    return;
-                loader.then = "paste";
-                loader.source = "";
-                loader.source = "file://" + win.scrap;
-            }
-        }
-        Process {
             id: copier
-            command: ["sh", "-c", 'wl-copy -t image/png < "$1"', "sh", win.scrap]
-        }
-        Image {
-            id: loader
-            property string then
-            property string path
-            visible: false
-            cache: false
-            onStatusChanged: {
-                if (status === Image.Error && then === "open")
-                    ask.show("This picture cannot be opened", path, null, "All right", () => {});
-                if (status !== Image.Ready)
-                    return;
-                const w = Math.min(8000, implicitWidth), h = Math.min(8000, implicitHeight);
-                if (then === "paste") {
-                    if (w > base.width || h > base.height)
-                        win.change(Math.max(w, base.width), Math.max(h, base.height), false);
-                    later.go(() => win.float_(Math.max(0, -paper.x / win.zoom), Math.max(0, -paper.y / win.zoom), w, h, ctx => ctx.drawImage(loader, 0, 0, w, h)));
-                    return;
-                }
-                win.drop();
-                win.steps = [];
-                win.undone = [];
-                win.file = then === "draft" ? "" : path;
-                win.changed = then === "draft";
-                win.stale = false;
-                win.resize(w, h, ctx => ctx.drawImage(loader, 0, 0, w, h));
-                win.fit();
-            }
+            command: ["sh", "-c", 'wl-copy -t image/png < "$1"', "sh", win.scrap + ".png"]
         }
         // For what has to wait until the canvas has its new size.
         Timer {
@@ -318,7 +319,7 @@ ShellRoot {
             drop();
             if (changed)
                 keepDraft();
-            Quickshell.execDetached(["rm", "-f", scrap]);
+            Quickshell.execDetached(["sh", "-c", 'rm -f "$1"*.png', "sh", scrap]);
         }
         FileView {
             id: before
@@ -330,11 +331,9 @@ ShellRoot {
             later.go(() => {
                 blank(960, 600);
                 if (given)
-                    later.go(() => open(given.startsWith("file://") ? decodeURIComponent(given.slice(7)) : given));
-                else if (before.loaded) {
-                    loader.then = "draft";
-                    loader.source = "file://" + draft;
-                }
+                    later.go(() => open(given.startsWith("file://") ? decodeURIComponent(given.slice(7)) : given, false));
+                else if (before.loaded)
+                    later.go(() => open(draft, true));
             });
         }
 
@@ -379,9 +378,9 @@ ShellRoot {
             commit();
         }
         function copy(): void {
-            if (piece.visible && piece.save(scrap, Qt.size(piece.width, piece.height)))
+            if (piece.visible && piece.save(scrap + ".png", Qt.size(piece.width, piece.height)))
                 copier.running = true;
-            else if (!piece.visible && base.save(scrap, Qt.size(base.width, base.height)))
+            else if (!piece.visible && base.save(scrap + ".png", Qt.size(base.width, base.height)))
                 copier.running = true;
         }
         function remove(): void {
@@ -398,7 +397,7 @@ ShellRoot {
             onActivated: win.undo()
         }
         Shortcut {
-            sequences: [StandardKey.Redo, "Ctrl+Y"]
+            sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]
             onActivated: win.redo()
         }
         Shortcut {
@@ -713,6 +712,19 @@ ShellRoot {
                         smooth: win.zoom < 1
                         renderTarget: Canvas.Image
                         renderStrategy: Canvas.Immediate
+                        onImageLoaded: {
+                            const url = "file://" + getter.to;
+                            if (!win.got || !isImageLoaded(url) && !isImageError(url))
+                                return;
+                            const then = win.got, bad = isImageError(url) || getContext("2d").createImageData(url).width < 1;
+                            win.got = null;
+                            if (bad)
+                                win.lost?.();
+                            else
+                                then(getContext("2d").createImageData(url), said.text);
+                            unloadImage(url);
+                            Quickshell.execDetached(["rm", "-f", getter.to]);
+                        }
                         onPaint: {
                             const c = getContext("2d");
                             if (after) {
@@ -861,6 +873,9 @@ ShellRoot {
                 }
                 onPressed: e => {
                     const p = at(e.x, e.y);
+                    // What is being filled must not change meanwhile.
+                    if (getter.running)
+                        return;
                     desk.forceActiveFocus();
                     if (e.button === Qt.MiddleButton) {
                         doing = "move";
@@ -900,15 +915,7 @@ ShellRoot {
                                 win.front = c;
                             return;
                         }
-                        const d = base.ctx.getImageData(0, 0, base.width, base.height), rows = [];
-                        const area = Fill.fill(d.data, base.width, base.height, x, y, 48, (l, r, w) => rows.push([l, r, w]));
-                        win.begin();
-                        win.guard(area.x, area.y, area.w - 1, area.h - 1);
-                        base.ctx.fillStyle = String(ink);
-                        for (const r of rows)
-                            base.ctx.fillRect(r[0], r[1], r[2], 1);
-                        base.requestPaint();
-                        win.commit();
+                        win.flood(x, y, ink);
                         return;
                     } else if (["line", "box", "round"].includes(win.tool))
                         doing = "shape";
@@ -1035,6 +1042,19 @@ ShellRoot {
                 height: 12
                 width: parent.width
             }
+        }
+        // Done by our program, because it looks at every dot.
+        function flood(x: int, y: int, ink: color): void {
+            if (getter.running || !base.save(scrap + ".png", Qt.size(base.width, base.height)))
+                return;
+            fetch(["sh", "-c", 'exec revive paint-fill "$0" "$6" "$1" "$2" "$3" "$4" "$5"', scrap + ".png", x, y, ...[ink.r, ink.g, ink.b].map(v => Math.round(v * 255))].map(String), (d, where) => {
+                const a = JSON.parse(where);
+                begin();
+                guard(a.x, a.y, a.w - 1, a.h - 1);
+                base.ctx.drawImage(d, a.x, a.y);
+                base.requestPaint();
+                commit();
+            });
         }
         function trace(c: var, s: var): void {
             c.beginPath();
@@ -1288,7 +1308,7 @@ ShellRoot {
                         hoverEnabled: true
                         onClicked: {
                             shelf.visible = false;
-                            win.open(shot.filePath);
+                            win.open(shot.filePath, false);
                         }
                     }
                 }

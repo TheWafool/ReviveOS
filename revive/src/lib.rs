@@ -11,6 +11,7 @@ pub mod desktop;
 pub mod disks;
 pub mod etc;
 pub mod files;
+pub mod fill;
 pub mod flat;
 pub mod guard;
 pub mod init;
