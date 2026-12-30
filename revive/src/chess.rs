@@ -2,6 +2,7 @@
 //! line for each question and gets one line of JSON back:
 //!   look MOVE...          the position after these moves, and what may be played
 //!   think LEVEL MOVE...   the computer's move; LEVEL is 1, 2 or 3
+//!   rate MOVE...          who is better, and the best move
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -768,6 +769,50 @@ impl Search {
     }
 }
 
+impl Search {
+    /// Looks one move further each time, until the time is up. Returns the best move, how good it
+    /// is for the side to move, and how many moves ahead that was seen.
+    fn deeper(&mut self, b: &Board, deepest: i32) -> (Option<Move>, i32, i32) {
+        let begin = Instant::now();
+        let mut all = b.moves();
+        self.order(b, &mut all, None, 0);
+        let mut found = (all.first().copied(), b.rate(), 0);
+        for depth in 1..=deepest {
+            let score = self.go(b, depth, -MATE, MATE, 0, false);
+            if self.stop {
+                break;
+            }
+            let slot = b.key() as usize & (self.known.len() - 1);
+            let best = self.known[slot]
+                .filter(|k| k.key == b.key())
+                .and_then(|k| k.best);
+            found = (best.or(found.0), score, depth);
+            // Nothing better than a mate can be found, and with less than half the time left the
+            // next step would not be finished.
+            let now = Instant::now();
+            if score.abs() > MATE - 500 || now - begin > self.end.saturating_duration_since(now) {
+                break;
+            }
+        }
+        found
+    }
+}
+
+/// Who is better, always seen from white's side.
+fn rate(moves: &[&str]) -> Result<Value> {
+    let (b, seen, _) = follow(moves)?;
+    let mut s = Search::new(seen, Duration::from_millis(900));
+    let (best, score, depth) = s.deeper(&b, 40);
+    let side = if b.white { 1 } else { -1 };
+    // Half moves until mate, as full moves.
+    let mate =
+        (score.abs() > MATE - 500).then(|| side * score.signum() * (MATE - score.abs() + 1) / 2);
+    Ok(json!({
+        "after": moves.len(), "score": side * score, "mate": mate, "depth": depth,
+        "best": best.map(Move::text),
+    }))
+}
+
 /// Small steps of chance, so that games differ.
 struct Dice(u64);
 
@@ -793,7 +838,7 @@ fn choose(b: &Board, seen: HashMap<u64, u32>, level: u32, dice: &mut Dice) -> Op
         _ => (40, 2000, if b.number <= 4 { 24 } else { 0 }),
     };
     let mut s = Search::new(seen, Duration::from_millis(time));
-    let mut all = b.moves();
+    let all = b.moves();
     if all.len() < 2 || error > 0 {
         // Every move gets its own exact count, then a bit of chance.
         let depth = if level >= 3 { 4 } else { deepest };
@@ -814,40 +859,21 @@ fn choose(b: &Board, seen: HashMap<u64, u32>, level: u32, dice: &mut Dice) -> Op
         }
         return rated.into_iter().max_by_key(|r| r.0).map(|r| r.1);
     }
-    s.order(b, &mut all, None, 0);
-    let mut best = all.first().copied();
-    for depth in 1..=deepest {
-        let score = s.go(b, depth, -MATE, MATE, 0, false);
-        if s.stop {
-            break;
-        }
-        let slot = b.key() as usize & (s.known.len() - 1);
-        if let Some(m) = s.known[slot]
-            .filter(|k| k.key == b.key())
-            .and_then(|k| k.best)
-        {
-            best = Some(m);
-        }
-        // Nothing better than a mate can be found, and half the time is too little to go deeper.
-        if score.abs() > MATE - 500 || Instant::now() + Duration::from_millis(time * 6 / 10) > s.end
-        {
-            break;
-        }
-    }
-    best
+    s.deeper(b, deepest).0
 }
 
 fn answer(line: &str, dice: &mut Dice) -> Result<Value> {
     let words: Vec<&str> = line.split_whitespace().collect();
     match words.split_first() {
         Some((&"look", moves)) => look(moves),
+        Some((&"rate", moves)) => rate(moves),
         Some((&"think", rest)) => {
             let (level, moves) = rest.split_first().context("which level?")?;
             let (b, seen, _) = follow(moves)?;
             let m = choose(&b, seen, level.parse()?, dice).context("there is no move")?;
             Ok(json!({"plays": m.text()}))
         }
-        _ => anyhow::bail!("expected look or think"),
+        _ => anyhow::bail!("expected look, think or rate"),
     }
 }
 
@@ -942,6 +968,17 @@ mod tests {
                 assert_eq!(m.text(), want, "{fen} on level {level}");
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn rates_from_whites_side() -> Result<()> {
+        let of = |t: &str| rate(&t.split_whitespace().collect::<Vec<_>>());
+        // Black can mate at once, then white has lost the queen for nothing.
+        let mate = of("f2f3 e7e5 g2g4")?;
+        assert_eq!((&mate["mate"], &mate["best"]), (&json!(-1), &json!("d8h4")));
+        let queen = of("e2e4 e7e5 d1h5 b8c6 h5f7 e8f7")?;
+        assert!(queen["score"].as_i64().is_some_and(|n| n < -500), "{queen}");
         Ok(())
     }
 
