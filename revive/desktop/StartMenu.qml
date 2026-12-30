@@ -72,7 +72,7 @@ Popup {
     }
     function ask(item: Item, app: var): void {
         const on = Settings.pinned.includes(app.id);
-        choices.show(item, [["Open", () => menu.start(app)], [on ? "Remove from taskbar" : "Keep on taskbar", () => Settings.pin(app.id, !on)]]);
+        choices.show(item, [["Open", () => menu.start(app)], ["Put on the desktop", () => menu.run("revive", "desk", "keep", app.id)], [on ? "Remove from taskbar" : "Keep on taskbar", () => Settings.pin(app.id, !on)]]);
     }
 
     Menu {
@@ -306,8 +306,19 @@ Popup {
         }
         Place {
             width: 190
-            text: "Quick settings"
-            onPressed: menu.done("quick")
+            text: "Control Center"
+            onPressed: {
+                System.run("revive-control", "revive", "app", "control");
+                menu.done("");
+            }
+        }
+        Place {
+            width: 190
+            text: "Get apps"
+            onPressed: {
+                System.run("revive-store", "revive", "app", "store");
+                menu.done("");
+            }
         }
         Place {
             width: 190
@@ -343,7 +354,7 @@ Popup {
             icon: Quickshell.iconPath("go-next")
             picture: 14
             Accessible.name: "Restart or log out"
-            onPressed: choices.show(other, [["Restart", () => menu.run("systemctl", "reboot")], ["Log out", () => menu.run("labwc", "--exit")]])
+            onPressed: choices.show(other, [["Lock", () => menu.run("revive", "desk", "lock")], ["Sleep", () => menu.run("sh", "-c", "revive desk lock; sleep 1; systemctl suspend")], ["Restart", () => menu.run("systemctl", "reboot")], ["Log out", () => menu.run("labwc", "--exit")]])
         }
     }
 }

@@ -55,6 +55,7 @@ pub fn main(args: &[String]) -> Result<()> {
         unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     }
     let yes = args.iter().any(|a| a == "-y" || a == "--yes");
+    let json = args.iter().any(|a| a == "--json");
     let words: Vec<String> = args
         .iter()
         .filter(|a| !a.starts_with('-'))
@@ -69,6 +70,11 @@ pub fn main(args: &[String]) -> Result<()> {
         hand_over(&sys, args);
     }
     match command.as_str() {
+        "search" | "s" if json => return search_json(&sys, &rest.join(" ")),
+        "list" | "ls" if json => {
+            say!("{}", serde_json::to_string(&sys.current()?.apps)?);
+            return Ok(());
+        }
         "search" | "s" => return search(&sys, &rest.join(" ")),
         "list" | "ls" => return list(&sys),
         "info" => return info(&sys, rest),
@@ -471,6 +477,18 @@ fn search(sys: &System, words: &str) -> Result<()> {
         };
         say!("{} {}{have}\n    {}", p.name, p.version, p.about);
     }
+    Ok(())
+}
+
+/// For the app store.
+fn search_json(sys: &System, words: &str) -> Result<()> {
+    let cur = sys.current()?;
+    let hits = Catalog::load(&sys.root, cur.catalog)?.search(words, 60)?;
+    let out: Vec<_> = hits
+        .iter()
+        .map(|p| serde_json::json!({"name": p.name, "version": p.version, "about": p.about, "closed": p.closed}))
+        .collect();
+    say!("{}", serde_json::to_string(&out)?);
     Ok(())
 }
 

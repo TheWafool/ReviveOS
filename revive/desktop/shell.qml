@@ -29,26 +29,21 @@ ShellRoot {
 
     Variants {
         model: Quickshell.screens
-        PanelWindow {
-            required property var modelData
-            screen: modelData
-            anchors {
-                top: true
-                bottom: true
-                left: true
-                right: true
-            }
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Background
-            color: Theme.base
-            Image {
-                anchors.fill: parent
-                source: "wallpaper.jpg"
-                asynchronous: true
-                fillMode: Image.PreserveAspectCrop
+        Desktop {
+            onConfigure: {
+                root.chosen = "";
+                root.panel = "edit";
             }
         }
     }
+    // The screen settings chosen in the Control Center.
+    Component.onCompleted: {
+        for (const [name, [mode, scale]] of Object.entries(Settings.opt.screens))
+            Quickshell.execDetached(["wlr-randr", "--output", name, "--mode", mode, "--scale", String(scale)]);
+    }
+    NoticePopups {}
+    Lock {}
+    Ask {}
     Variants {
         model: Quickshell.screens
         Taskbar {

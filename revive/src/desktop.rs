@@ -106,8 +106,114 @@ pub fn add_units(run: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The usual folders in a new home.
+fn folders(home: &Path) {
+    let names = [
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Music",
+        "Pictures",
+        "Videos",
+    ];
+    let list = home.join(".config/user-dirs.dirs");
+    if list.exists() {
+        return;
+    }
+    let mut text = String::new();
+    for n in names {
+        let _ = fs::create_dir_all(home.join(n));
+        let key = if n == "Downloads" {
+            "DOWNLOAD"
+        } else {
+            &n.to_uppercase()
+        };
+        text += &format!("XDG_{key}_DIR=\"$HOME/{n}\"\n");
+    }
+    let _ = fs::create_dir_all(home.join(".config"));
+    let _ = fs::write(list, text);
+}
+
+/// Starts one of our own windows, such as the Control Center.
+pub fn app(args: &[String]) -> Result<()> {
+    let Some((name, rest)) = args.split_first() else {
+        bail!("which app?")
+    };
+    ensure!(
+        name.chars().all(|c| c.is_ascii_lowercase()),
+        "there is no app {name}"
+    );
+    let file = format!("{HERE}/{name}.qml");
+    ensure!(Path::new(&file).exists(), "there is no app {name}");
+    let e = Command::new("quickshell")
+        .args(["-p", &file])
+        .env("QS_ICON_THEME", "breeze-dark")
+        .env("REVIVE_ARGS", rest.join("\n"))
+        .exec();
+    Err(e).with_context(|| format!("starting {name}"))
+}
+
+/// Takes a picture of the screen, or of an area chosen with the mouse.
+fn shot(area: bool) -> Result<()> {
+    let out = |c: &mut Command| -> Result<String> {
+        let o = c.output().context("taking the picture")?;
+        ensure!(o.status.success(), "no picture was taken");
+        Ok(String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    };
+    let home = std::env::var("HOME").context("no home folder")?;
+    let dir = Path::new(&home).join("Pictures/Screenshots");
+    fs::create_dir_all(&dir)?;
+    let name = out(Command::new("date").arg("+%Y-%m-%d %H-%M-%S.png"))?;
+    let file = dir.join(name);
+    let mut grim = Command::new("grim");
+    if area {
+        // Esc ends the choice without a picture.
+        let Ok(place) = out(&mut Command::new("slurp")) else {
+            return Ok(());
+        };
+        grim.args(["-g", &place]);
+    }
+    out(grim.arg(&file))?;
+    let copy = "wl-copy --type image/png < \"$1\"";
+    let _ = Command::new("sh")
+        .args(["-c", copy, "sh"])
+        .arg(&file)
+        .status();
+    let picked = out(Command::new("notify-send")
+        .args(["-a", "Screenshot", "-t", "8000", "-i"])
+        .arg(&file)
+        .args(["-A", "default=Open", "Screenshot saved"])
+        .arg("Also copied, ready to paste."))
+    .unwrap_or_default();
+    if picked == "default" {
+        Command::new("xdg-open").arg(&file).status()?;
+    }
+    Ok(())
+}
+
+/// Puts an app's icon on the desktop.
+fn keep(id: &str) -> Result<()> {
+    ensure!(!id.contains('/'), "not an app");
+    let dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    let home = std::env::var("HOME").context("no home folder")?;
+    let own = format!("{home}/.local/share");
+    let name = format!("{id}.desktop");
+    let from = std::iter::once(own.as_str())
+        .chain(dirs.split(':'))
+        .map(|d| Path::new(d).join("applications").join(&name))
+        .find(|p| p.exists())
+        .with_context(|| format!("{id} is not installed"))?;
+    let to = Path::new(&home).join("Desktop");
+    fs::create_dir_all(&to)?;
+    fs::write(to.join(&name), fs::read(from)?)?;
+    Ok(())
+}
+
 /// Starts the desktop for the user who just logged in.
 pub fn session() -> Result<()> {
+    if let Some(home) = std::env::var_os("HOME") {
+        folders(Path::new(&home));
+    }
     let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
     let done = Command::new("labwc")
         // Ours first: it holds icons for the built-in apps.
@@ -155,6 +261,11 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         Some("login") => vec!["quickshell", "-p", &login],
         Some("start") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "toggle"],
+        Some("edit") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "edit"],
+        Some("lock") => vec!["quickshell", "-p", &shell, "ipc", "call", "lock", "lock"],
+        Some("files") => vec!["sh", "-c", "xdg-open \"$HOME\""],
+        Some("shot") => return shot(args.get(1).is_some_and(|a| a == "area")),
+        Some("keep") => return keep(args.get(1).context("which app?")?),
         // Every app gets a group of its own, so the guard can hold a greedy one back.
         Some("open") if args.len() > 2 => {
             let id: String = args[1]

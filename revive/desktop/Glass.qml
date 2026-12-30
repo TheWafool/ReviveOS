@@ -34,7 +34,8 @@ Item {
             y: -me.y - me.origin.y
             width: me.area.width
             height: me.area.height
-            source: "wallpaper-soft.jpg"
+            source: Settings.opt.wallpaper || "wallpaper-soft.jpg"
+            sourceSize: Settings.opt.wallpaper ? Qt.size(24, 0) : undefined
             fillMode: Image.PreserveAspectCrop
         }
         Rectangle {

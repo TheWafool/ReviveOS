@@ -45,6 +45,28 @@ Singleton {
                 btop: "Monitor"
             })[app.id] ?? app.name;
     }
+    // Starts a program of ours in a group of its own, so the guard can hold it back.
+    function run(id: string, ...command): void {
+        Quickshell.execDetached(["revive", "desk", "open", id, ...command]);
+    }
+    readonly property var types: ({
+            "image-x-generic": "png jpg jpeg gif webp svg bmp avif",
+            "video-x-generic": "mp4 mkv webm mov avi",
+            "audio-x-generic": "mp3 flac ogg opus wav m4a",
+            "application-pdf": "pdf",
+            "package-x-generic": "zip 7z rar tar gz xz zst iso",
+            "x-office-document": "odt doc docx",
+            "x-office-spreadsheet": "ods xls xlsx csv"
+        })
+    // The icon for a file. Pictures show themselves.
+    function picture(path: string, ending: string, folder: bool): string {
+        const e = ending.toLowerCase();
+        if (folder)
+            return Quickshell.iconPath("folder");
+        if (["png", "jpg", "jpeg", "webp", "svg"].includes(e))
+            return "file://" + path;
+        return Quickshell.iconPath(Object.keys(types).find(t => types[t].split(" ").includes(e)) ?? "text-x-generic", "text-x-generic");
+    }
     function open(app: var): void {
         Settings.count(app.id);
         const words = app.runInTerminal ? ["foot", ...app.command] : app.command;

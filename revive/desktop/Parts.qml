@@ -190,6 +190,19 @@ Singleton {
                 group: "System",
                 options: []
             },
+            notices: {
+                name: "Notifications",
+                about: "Messages from apps",
+                group: "System",
+                options: [
+                    {
+                        key: "always",
+                        name: "Show without messages",
+                        kind: "switch",
+                        usual: false
+                    }
+                ]
+            },
             status: {
                 name: "Quick settings",
                 about: "Network, sound, Bluetooth, battery",

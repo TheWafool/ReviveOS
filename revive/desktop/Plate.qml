@@ -41,6 +41,7 @@ Item {
     }
 
     function show(item: Item, list: var): void {
+        pictures.visible = false;
         menu.show(item, list);
     }
     function barMenu(item: Item, more: var): void {
@@ -52,6 +53,16 @@ Item {
         return places.findIndex(p => x >= p[0] - space / 2 && x < p[0] + p[1] + space / 2);
     }
 
+    function preview(item: Item, windows: var): void {
+        if (item && windows.length > 0 && !editing)
+            pictures.show(item, windows);
+        else
+            pictures.leave();
+    }
+
+    Preview {
+        id: pictures
+    }
     Menu {
         id: menu
     }

@@ -6,6 +6,8 @@ PopupWindow {
     id: me
 
     property var entries: []
+    // Opens upwards on the taskbar, downwards on the desktop.
+    property bool up: true
 
     function show(item: Item, list: var): void {
         entries = list;
@@ -13,7 +15,7 @@ PopupWindow {
         visible = true;
     }
 
-    readonly property bool below: Settings.look.place === "top"
+    readonly property bool below: !up || Settings.look.place === "top"
     anchor.edges: (below ? Edges.Bottom : Edges.Top) | Edges.Left
     anchor.gravity: (below ? Edges.Bottom : Edges.Top) | Edges.Right
     anchor.margins.top: below ? 0 : -8

@@ -73,7 +73,24 @@ Row {
             bar: me.bar
             width: wide ? me.opts.wide : height + 6
             label: modelData.windows[0]?.title ?? modelData.entry?.name ?? modelData.key
-            onPressed: me.press(modelData)
+            onPressed: {
+                wait.stop();
+                me.bar.preview(null, []);
+                me.press(modelData);
+            }
+            onHoveredChanged: {
+                if (hovered)
+                    wait.restart();
+                else
+                    wait.stop();
+                if (!hovered)
+                    me.bar.preview(null, []);
+            }
+            Timer {
+                id: wait
+                interval: 350
+                onTriggered: me.bar.preview(task, task.modelData.windows)
+            }
             onMenu: me.choices(task, modelData)
 
             still: true

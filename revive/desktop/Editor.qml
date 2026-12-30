@@ -523,6 +523,8 @@ PanelWindow {
         signal toggle(string what)
         function barMenu(item: Item, more: var): void {
         }
+        function preview(item: Item, windows: var): void {
+        }
     }
 
     Plate {

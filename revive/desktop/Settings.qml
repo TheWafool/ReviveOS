@@ -31,7 +31,7 @@ Singleton {
         {
             name: "Revive",
             look: {},
-            bar: ["start", "tasks", "spacer", "tray", "status", "clock", "peek"]
+            bar: ["start", "tasks", "spacer", "tray", "status", "notices", "clock", "peek"]
         },
         {
             name: "Floating",
@@ -40,7 +40,7 @@ Singleton {
                 corners: 10,
                 height: 50
             },
-            bar: ["spacer", "start", "tasks", "spacer", "tray", "status", "clock"]
+            bar: ["spacer", "start", "tasks", "spacer", "tray", "status", "notices", "clock"]
         },
         {
             name: "Classic",
@@ -53,7 +53,7 @@ Singleton {
                         text: "Start"
                     }], ["tasks", {
                         names: true
-                    }], "spacer", "tray", "status", "clock"]
+                    }], "spacer", "tray", "status", "notices", "clock"]
         },
         {
             name: "Dock",
@@ -70,7 +70,26 @@ Singleton {
         }
     ]
 
+    // Single values, see `plain`.
+    readonly property var opt: Object.assign({}, plain, data.opt)
+    readonly property var plain: ({
+            wallpaper: "",
+            quiet: false,
+            lockAfter: 10,
+            screenAfter: 15,
+            icons: true,
+            places: {},
+            screens: {},
+            gadgets: []
+        })
+
     property var past: []
+
+    function put(key: string, value: var): void {
+        data.opt = Object.assign({}, data.opt, {
+            [key]: value
+        });
+    }
 
     function remember(): void {
         past = [...past.slice(-50), JSON.stringify([data.bar, data.look])];
@@ -145,6 +164,7 @@ Singleton {
             property var look: ({})
             property var pinned: ["foot"]
             property var used: ({})
+            property var opt: ({})
         }
     }
 }

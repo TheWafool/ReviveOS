@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Control Center
+Comment=Wi-Fi, sound, screen and looks
+Exec=revive app control
+Icon=preferences-system
+Categories=Settings;System;
+StartupWMClass=revive-control

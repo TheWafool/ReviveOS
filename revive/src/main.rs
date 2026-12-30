@@ -79,6 +79,7 @@ fn main() {
             }
             Some(("session", _)) => desktop::session(),
             Some(("desk", r)) => desktop::run(r),
+            Some(("app", r)) => desktop::app(r),
             Some(("make-version", r)) => {
                 version::System::new(r.first().map_or("/", String::as_str))
                     .make_from(std::io::stdin())

@@ -114,6 +114,7 @@ fn files() -> Vec<(&'static str, Kind)> {
         ("pam.d/systemd-user", pam(true, "")),
         ("pam.d/greetd", pam(true, "auth requisite pam_nologin.so\n")),
         ("pam.d/polkit-1", pam(false, "")),
+        ("pam.d/revive-lock", pam(false, "")),
         (
             "polkit-1/rules.d/10-revive.rules",
             text(
