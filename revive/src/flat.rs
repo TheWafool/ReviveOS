@@ -124,24 +124,28 @@ pub fn update() -> Result<()> {
     run(&["update", "-y", "--noninteractive"])
 }
 
-/// What an app would download and take on the disk. Shared parts come on top the first time.
+/// What an app would download and take on the disk, and the size of the shared parts it needs
+/// (`shared`) if this user does not have them yet.
 pub fn cost(name: &str) -> Result<serde_json::Value> {
     let names = [name.to_owned()];
     let id = ids(&names)?[0];
     ready()?;
     let info = text(&["remote-info", "flathub", id])?;
-    let field = |key: &str| {
-        info.lines()
-            .find_map(|l| {
-                l.trim()
-                    .strip_prefix(key)?
-                    .split_once(':')
-                    .map(|v| v.1.trim())
-            })
-            .map(plain_size)
-    };
-    let (down, disk) = (field("Download"), field("Installed"));
-    Ok(json!({"down": down.context("no size")?, "disk": disk.context("no size")?}))
+    let down = field(&info, "Download").context("no size")?;
+    let disk = field(&info, "Installed").context("no size")?;
+    let shared = field(&info, "Runtime")
+        .filter(|r| text(&["info", r]).is_err())
+        .and_then(|r| text(&["remote-info", "flathub", r]).ok())
+        .and_then(|i| field(&i, "Download").map(plain_size));
+    Ok(json!({"down": plain_size(down), "disk": plain_size(disk), "shared": shared}))
+}
+
+/// One line of what `flatpak remote-info` says, such as `Download: 79.4 MB`.
+fn field<'a>(info: &'a str, key: &str) -> Option<&'a str> {
+    info.lines().find_map(|l| {
+        let (name, value) = l.trim().split_once(':')?;
+        name.starts_with(key).then(|| value.trim())
+    })
 }
 
 /// Flatpak writes "79.4 MB" with a special space. We round like everywhere else.

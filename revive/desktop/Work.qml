@@ -23,7 +23,8 @@ Rectangle {
     function add(text: string): void {
         // Progress is written over itself: only its last state counts.
         const t = text.replace(/\r+$/, "").split("\r").pop().replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/^(ok|xx|!!) /, "").trim();
-        if (t)
+        // Flatpak says this about its icon folder although all is well.
+        if (t && !/^cp: .*index\.theme/.test(t))
             lines = [...lines.slice(-200), t];
     }
 

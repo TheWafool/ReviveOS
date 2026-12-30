@@ -85,6 +85,9 @@ ShellRoot {
             work.start((gone ? "Removing " : "Installing ") + title, ["pkg", gone ? "remove" : "install", "-y", name], name.startsWith("flathub:"));
         }
         function entry(app: var): var {
+            // Reading the list makes this look again when an app was just installed.
+            if (!DesktopEntries.applications.values.length)
+                return null;
             return DesktopEntries.byId(app?.id ?? "") ?? DesktopEntries.heuristicLookup(app?.program || (app?.name ?? "").split(".").pop());
         }
         function show(app: var): void {
@@ -531,16 +534,37 @@ ShellRoot {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 8
-                            Press {
-                                readonly property var start: win.names.has(win.shown?.name) ? win.entry(win.more ?? win.shown) : null
-                                visible: start !== null && start !== undefined
-                                text: "Open"
-                                on: true
-                                onPressed: System.open(start)
-                            }
+                            // Remove is never where Install was, so that one click too many does no harm.
                             Get {
-                                visible: win.shown?.name !== "revive-desktop"
+                                visible: win.names.has(win.shown?.name) && win.shown?.name !== "revive-desktop"
                                 app: win.shown
+                            }
+                            Item {
+                                width: 104
+                                height: 40
+                                Get {
+                                    anchors.right: parent.right
+                                    visible: !win.names.has(win.shown?.name)
+                                    app: win.shown
+                                }
+                                Press {
+                                    anchors.right: parent.right
+                                    readonly property var start: win.names.has(win.shown?.name) ? win.entry(win.more ?? win.shown) : null
+                                    visible: start !== null && start !== undefined
+                                    // The first start of an app can take a while.
+                                    enabled: !opening.running
+                                    opacity: enabled ? 1 : 0.6
+                                    text: enabled ? "Open" : "Opening..."
+                                    on: true
+                                    onPressed: {
+                                        System.open(start);
+                                        opening.restart();
+                                    }
+                                    Timer {
+                                        id: opening
+                                        interval: 5000
+                                    }
+                                }
                             }
                         }
                     }
@@ -592,7 +616,7 @@ ShellRoot {
                         spacing: 32
                         Fact {
                             name: "Download"
-                            value: win.shown?.closed && !win.shown.name.startsWith("flathub:") ? "From the maker" : win.names.has(win.shown?.name) ? "" : win.cost ? win.cost.down + ", " + win.cost.disk + " on disk" : "Checking..."
+                            value: win.shown?.closed && !win.shown.name.startsWith("flathub:") ? "From the maker" : win.names.has(win.shown?.name) ? "" : win.cost ? win.cost.shared ? win.cost.down + ", first time + " + win.cost.shared : win.cost.down + ", " + win.cost.disk + " on disk" : "Checking..."
                         }
                         Fact {
                             name: "Version"

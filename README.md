@@ -17,11 +17,25 @@ There is no download yet. The desktop is an early version.
 - An update that does not start is undone by itself.
 - When memory runs out, greedy background apps are paused, not the desktop. The Pause key (or
   Super+Esc) pauses all apps, a second press closes the greedy ones.
+- It comes with its own light games (chess, Solitaire, pinball, poker and more), file manager,
+  terminal and app store.
 - If the PC does not start, Revive opens, finds the cause, fixes it and restarts to test it.
 
-## Needs
+## What your PC needs
 
-A 64-bit PC with UEFI, Secure Boot turned off, 14 GB of disk space and an internet connection.
+**Minimum**
+- 64-bit processor, about 2006 or newer. 32-bit PCs do not work.
+- 1 GB of RAM for simple use, 2 GB for the web
+- 16 GB of storage
+- UEFI or an old BIOS, both work
+- Internet for installing
+
+**Recommended**
+- 2 or more cores, about 2010 or newer
+- 4 GB of RAM, 8 GB for bigger games
+- 64 GB SSD
+
+Secure Boot has to be off for now. Tested in virtual PCs down to 1 GB of RAM. Real PCs are not tested yet.
 
 ## Building
 
