@@ -28,6 +28,15 @@ const HELP: &str = "pkg: install and update software
 Add -y to install, remove, update, undo or clean to skip the question.";
 
 pub fn main(args: &[String]) -> Result<()> {
+    // Commands that only print end quietly when their reader does, as in `pkg list | head`.
+    // The others must finish their work either way.
+    if args
+        .first()
+        .is_none_or(|c| ["search", "info", "list", "history"].contains(&c.as_str()))
+    {
+        // SAFETY: only restores the default handling, before any thread is started.
+        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    }
     let yes = args.iter().any(|a| a == "-y" || a == "--yes");
     let words: Vec<String> = args
         .iter()
