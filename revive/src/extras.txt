@@ -33,7 +33,6 @@
 = Torrents | home
 - qbittorrent | the popular one, no ads
 - transmission_4-qt | simple
-- deluge | with plugins
 
 = VPN | home
 - proton-vpn | Proton's app, has a free plan

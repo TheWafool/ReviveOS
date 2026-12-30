@@ -1,6 +1,6 @@
 # ReviveOS
 
-Own Linux distro (not an Arch or NixOS fork). Goal: the PC never freezes, any app installs, and it can always repair itself. Name is provisional: a small "Revive OS" project already exists.
+Own Linux distro (not an Arch or NixOS fork). Goal: the PC never freezes, any app installs, and it can always repair itself. The name stays ReviveOS (user, 2026-12-30), although a small "Revive OS" project exists. Check trademarks before the first public download.
 
 The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, easy, secure. Easy Wi-Fi is essential.
 
@@ -61,7 +61,6 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - Secure Boot signing. It also blocks the in-place installer on most Windows PCs.
 - Update pace (leaning to tested batches every week or two).
 - Rules for using cache.nixos.org, Flathub and ODRS from another distro: ask them before any public release.
-- **New name:** ReviveOS is taken. Proposed to the user: RustbucketOS and RespawnOS (favorites), UnchokedOS, JunkyardOS, DarumaOS, HeimlichOS. Taken or too close: RebirthOS (RebornOS), RegenOS (RengeOS), ResilientOS (Resilient Linux), RuggedOS, RoachOS, ClutchOS. Not decided.
 
 ## Next
 - **In-place installer** (after build 1): an app for Windows, later Linux, that shrinks the system, makes its own boot partition and restarts into Revive with the answers. "Replace" also installs next to the old system first, copies and checks the user's files, and removes the old system only later, when the user says so. Watch out for BitLocker, too little space, 100 MB EFI partitions and power loss.
