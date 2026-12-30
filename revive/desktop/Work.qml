@@ -10,13 +10,14 @@ Rectangle {
     readonly property bool busy: job.running
     signal ended(bool good)
 
-    function start(name: string, command: var): void {
+    // `own`: only for this user, so nobody has to allow it.
+    function start(name: string, command: var, own = false): void {
         if (busy)
             return;
         what = name;
         lines = [];
         code = -1;
-        job.command = ["pkexec", "/run/current-system/bin/" + command[0], ...command.slice(1)];
+        job.command = [...(own ? [] : ["pkexec"]), "/run/current-system/bin/" + command[0], ...command.slice(1)];
         job.running = true;
     }
     function add(text: string): void {

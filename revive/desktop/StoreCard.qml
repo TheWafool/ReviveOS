@@ -52,8 +52,8 @@ Rectangle {
                 size: 12
             }
             Label {
-                visible: me.have || (me.app?.closed ?? false)
-                text: me.have ? "Installed" : "Closed"
+                visible: text !== ""
+                text: me.have ? "Installed" : me.app?.closed ? "Closed" : me.app?.name.startsWith("flathub:") ? "Flatpak" : ""
                 color: me.have ? Theme.green : Theme.mist
                 font.pixelSize: Theme.small
             }

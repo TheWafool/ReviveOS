@@ -35,7 +35,7 @@ in
     p.polkit p.polkit.out p.upower p.udisks p.xdg-utils
     p.xdg-desktop-portal p.xdg-desktop-portal-wlr p.xdg-desktop-portal-gtk
     p.kdePackages.breeze-icons p.adwaita-icon-theme p.hicolor-icon-theme
-    p.dconf p.gnome-keyring p.gcr_3 p.at-spi2-core
+    p.flatpak p.dconf p.gnome-keyring p.gcr_3 p.at-spi2-core
     p.fontconfig p.figtree p.atkinson-hyperlegible-mono
     p.noto-fonts p.noto-fonts-color-emoji p.noto-fonts-cjk-sans
   ]);

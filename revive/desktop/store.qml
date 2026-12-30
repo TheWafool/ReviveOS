@@ -79,7 +79,7 @@ ShellRoot {
 
         function change(name: string, title: string): void {
             const gone = names.has(name);
-            work.start((gone ? "Removing " : "Installing ") + title, ["pkg", gone ? "remove" : "install", "-y", name]);
+            work.start((gone ? "Removing " : "Installing ") + title, ["pkg", gone ? "remove" : "install", "-y", name], name.startsWith("flathub:"));
         }
         function entry(app: var): var {
             return DesktopEntries.byId(app?.id ?? "") ?? DesktopEntries.heuristicLookup(app?.program || (app?.name ?? "").split(".").pop());
@@ -589,7 +589,7 @@ ShellRoot {
                         spacing: 32
                         Fact {
                             name: "Download"
-                            value: win.shown?.closed ? "From the maker" : win.names.has(win.shown?.name) ? "" : win.cost ? win.cost.down + ", " + win.cost.disk + " on disk" : "Checking..."
+                            value: win.shown?.closed && !win.shown.name.startsWith("flathub:") ? "From the maker" : win.names.has(win.shown?.name) ? "" : win.cost ? win.cost.down + ", " + win.cost.disk + " on disk" : "Checking..."
                         }
                         Fact {
                             name: "Version"
@@ -604,8 +604,8 @@ ShellRoot {
                             value: win.more?.by ?? ""
                         }
                         Fact {
-                            name: "Package"
-                            value: win.shown?.name ?? ""
+                            name: "Source"
+                            value: win.shown?.name.startsWith("flathub:") ? "Flathub, sandboxed" : "Nixpkgs: " + (win.shown?.name ?? "")
                         }
                     }
                     Column {

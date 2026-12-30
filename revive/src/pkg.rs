@@ -5,7 +5,7 @@ use crate::catalog::{self, Catalog, Package};
 use crate::store::{self, Store};
 use crate::ui::{self, size};
 use crate::version::{App, System, Version, now};
-use crate::{activate, closed, config, say, sys};
+use crate::{activate, closed, config, flat, say, sys};
 use anyhow::{Context, Result, bail, ensure};
 use std::fs::{self, File};
 use std::os::fd::AsRawFd;
@@ -66,6 +66,30 @@ pub fn main(args: &[String]) -> Result<()> {
         return Ok(());
     };
     let sys = System::new("/");
+    // Flathub's apps first, as this user: they need no administrator.
+    let (flat, rest): (Vec<String>, Vec<String>) = rest
+        .iter()
+        .cloned()
+        .partition(|n| n.starts_with(flat::MARK));
+    let rest = rest.as_slice();
+    if !flat.is_empty() {
+        match command.as_str() {
+            "install" | "i" | "add" => flat::install(&flat)?,
+            "remove" | "rm" => flat::remove(&flat)?,
+            "info" | "show" if json => return page_json(&sys, &flat),
+            "info" | "show" => return info(&sys, &flat),
+            _ => bail!("this does not work with apps from Flathub"),
+        }
+        if rest.is_empty() {
+            return Ok(());
+        }
+    }
+    let args: Vec<String> = args
+        .iter()
+        .filter(|a| !a.starts_with(flat::MARK))
+        .cloned()
+        .collect();
+    let args = args.as_slice();
     if ["install", "i", "add", "remove", "rm", "update", "up"].contains(&command.as_str()) {
         hand_over(&sys, args);
     }
@@ -74,7 +98,13 @@ pub fn main(args: &[String]) -> Result<()> {
         "store" => return store_json(&sys),
         "info" | "show" if json => return page_json(&sys, rest),
         "list" | "ls" if json => {
-            say!("{}", serde_json::to_string(&sys.current()?.apps)?);
+            let mut all = sys.current()?.apps;
+            all.extend(flat::list().into_iter().map(|(name, version)| App {
+                name,
+                version,
+                paths: Vec::new(),
+            }));
+            say!("{}", serde_json::to_string(&all)?);
             return Ok(());
         }
         "search" | "s" => return search(&sys, &rest.join(" ")),
@@ -89,6 +119,11 @@ pub fn main(args: &[String]) -> Result<()> {
         other => bail!("unknown command {other}. Run `pkg help` to see them all."),
     }
     if !sys::is_root() {
+        if ["update", "up"].contains(&command.as_str())
+            && let Err(e) = flat::update()
+        {
+            ui::warn(&format!("Apps from Flathub stay as they are: {e:#}"));
+        }
         let e = Command::new("sudo").arg("pkg").args(args).exec();
         bail!("this needs administrator rights: {e}");
     }
@@ -539,7 +574,9 @@ fn page_json(sys: &System, names: &[String]) -> Result<()> {
         v["license"] = s.license.as_str().into();
     }
     say!("{v}");
-    if !p.closed {
+    if p.name.starts_with(flat::MARK) {
+        say!("{}", flat::cost(&p.name)?);
+    } else if !p.closed {
         let (down, disk) = Store::open(&sys.root)?.cost(&p.paths)?;
         say!(
             "{}",
@@ -556,7 +593,9 @@ fn info(sys: &System, names: &[String]) -> Result<()> {
         if let Some(m) = &p.program {
             say!("  Start it with: {m}");
         }
-        if p.closed {
+        if p.name.starts_with(flat::MARK) {
+            say!("  From Flathub. Runs in Flatpak's sandbox.");
+        } else if p.closed {
             say!("  Closed source: assembled on this PC from the maker's download.");
         } else {
             let (down, disk) = Store::open(&sys.root)?.cost(&p.paths)?;
@@ -568,11 +607,15 @@ fn info(sys: &System, names: &[String]) -> Result<()> {
 
 fn list(sys: &System) -> Result<()> {
     let cur = sys.current()?;
-    if cur.apps.is_empty() {
+    let flat = flat::list();
+    if cur.apps.is_empty() && flat.is_empty() {
         say!("You have not installed anything yet. Try `pkg search`.");
     }
     for a in cur.apps {
         say!("{} {}", a.name, a.version);
+    }
+    for (name, version) in flat {
+        say!("{name} {version}");
     }
     Ok(())
 }

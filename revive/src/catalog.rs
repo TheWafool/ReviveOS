@@ -119,6 +119,11 @@ pub struct Page {
     pub web: String,
     #[serde(rename = "l", default)]
     pub license: String,
+    /// Only for apps from Flathub, which have no package to say it.
+    #[serde(rename = "v", default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    #[serde(default, skip_serializing)]
+    pub closed: bool,
     /// When the makers last released a version, in seconds.
     #[serde(rename = "w", default)]
     pub released: u64,

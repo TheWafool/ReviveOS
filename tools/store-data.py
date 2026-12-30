@@ -94,6 +94,25 @@ in builtins.listToAttrs (map one (builtins.fromJSON (builtins.readFile ./names.j
     env = {**os.environ, "PATH": f"{Path.home()}/.nix-profile/bin:{os.environ['PATH']}"}
     meta = json.loads(subprocess.run(["nix-instantiate", "--eval", "--strict", "--json", f"{t}/q.nix"], check=True, capture_output=True, text=True, env=env).stdout)
 
+def page(i, c, licenses):
+    """What the store shows about an app."""
+    short = i.removesuffix(".desktop")
+    cnt, ids = rated.get(RATED.get(short, short).lower(), ([0] * 5, [])); total = sum(cnt)
+    cats = {k.text for k in c.findall("categories/category")}
+    icon = next((e.text for e in c.findall("icon") if e.get("type") == "remote" and e.get("width") == "128" and not e.get("scale")), "") or next((e.text for e in c.findall("icon") if e.get("type") == "remote"), "") or f"https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/{i}.png"
+    shots = []
+    for s in sorted(c.findall("screenshots/screenshot"), key=lambda s: s.get("type") != "default")[:6]:
+        im = [e for e in s.findall("image") if e.get(LANG) is None and e.text]
+        small = min((e for e in im if e.get("type") == "thumbnail" and int(e.get("width", 0)) >= 600), key=lambda e: int(e.get("width")), default=None)
+        big = min((e for e in im if int(e.get("width", 0)) >= 1200), key=lambda e: int(e.get("width")), default=next((e for e in im if e.get("type") == "source"), small))
+        if small is None: small = big
+        if small is not None: shots.append([small.text, (big if big is not None else small).text])
+    when = max((int(e.get("timestamp") or 0) for e in c.findall("releases/release")), default=0)
+    return {"i": i.removesuffix(".desktop"), "t": text(own(c, "name")), "s": text(own(c, "summary")), "b": body(c), "by": text(own(c, "developer/name")) or text(own(c, "developer_name")),
+           "g": next((g for g, want_ in GROUPS if cats & want_), "tools"), "c": sorted(x for x in cats if x)[:12], "k": " ".join(k.text for k in (own(c, "keywords") if own(c, "keywords") is not None else []) if k.text and k.get(LANG) is None)[:300], "pic": icon, "shots": shots, "r": cnt if total else [], "ri": max(ids)[1] if ids else "",
+           "u": next((u.text for u in c.findall("url") if u.get("type") == "homepage"), ""), "l": ", ".join(dict.fromkeys(filter(None, licenses))), "w": when}
+
+
 rows, unsure, weak = {}, [], {}
 for i, (c, keys, names) in cands.items():
     first = {plain(i.removesuffix(".desktop").split(".")[-1]), plain(text(own(c, "name")))}
@@ -111,22 +130,16 @@ for i, (c, keys, names) in cands.items():
     alike = [n for n in NAMES.get(i.removesuffix(".desktop"), []) if n in pkgs]
     if alike: best = (9, 0, alike[0])
     if not best[2]: unsure.append(i); continue
-    n = best[2]; short = i.removesuffix(".desktop")
-    cnt, ids = rated.get(RATED.get(short, short).lower(), ([0] * 5, [])); total = sum(cnt)
-    cats = {k.text for k in c.findall("categories/category")}
-    icon = next((e.text for e in c.findall("icon") if e.get("type") == "remote" and e.get("width") == "128" and not e.get("scale")), "") or next((e.text for e in c.findall("icon") if e.get("type") == "remote"), "") or f"https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/{i}.png"
-    shots = []
-    for s in sorted(c.findall("screenshots/screenshot"), key=lambda s: s.get("type") != "default")[:6]:
-        im = [e for e in s.findall("image") if e.get(LANG) is None and e.text]
-        small = min((e for e in im if e.get("type") == "thumbnail" and int(e.get("width", 0)) >= 600), key=lambda e: int(e.get("width")), default=None)
-        big = min((e for e in im if int(e.get("width", 0)) >= 1200), key=lambda e: int(e.get("width")), default=next((e for e in im if e.get("type") == "source"), small))
-        if small is None: small = big
-        if small is not None: shots.append([small.text, (big if big is not None else small).text])
-    when = max((int(e.get("timestamp") or 0) for e in c.findall("releases/release")), default=0)
-    row = {"i": i.removesuffix(".desktop"), "t": text(own(c, "name")), "s": text(own(c, "summary")), "b": body(c), "by": text(own(c, "developer/name")) or text(own(c, "developer_name")),
-           "g": next((g for g, want_ in GROUPS if cats & want_), "tools"), "c": sorted(x for x in cats if x)[:12], "k": " ".join(k.text for k in (own(c, "keywords") if own(c, "keywords") is not None else []) if k.text and k.get(LANG) is None)[:300], "pic": icon, "shots": shots, "r": cnt if total else [], "ri": max(ids)[1] if ids else "",
-           "u": next((u.text for u in c.findall("url") if u.get("type") == "homepage"), ""), "l": ", ".join(dict.fromkeys(filter(None, (meta.get(n) or {}).get("l", [])))), "w": when}
+    n = best[2]; row = page(i, c, (meta.get(n) or {}).get("l", []))
+    total = sum(row["r"])
     if n not in rows or (best[0], total) > rows[n][0]: rows[n] = ((best[0], total), row)
+
+
+def flathub(i, c):
+    """An app that only Flathub has."""
+    lic = text(own(c, "project_license")); r = page(i, c, [lic] if lic and "LicenseRef" not in lic else [])
+    v = max(((int(e.get("timestamp") or 0), e.get("version") or "") for e in c.findall("releases/release")), default=(0, ""))[1]
+    return {**r, "v": v, "closed": not lic or "proprietary" in lic.lower() or lic.startswith("LicenseRef")}
 
 
 def built(n):
@@ -146,7 +159,12 @@ with cf.ThreadPoolExecutor(8) as ex: ok = dict(ex.map(built, rows))
 with open(out / "store.jsonl.tmp", "w") as f:
     for n in sorted(rows):
         if ok[n]: f.write(json.dumps({"n": n, **rows[n][1]}, ensure_ascii=False, separators=(",", ":")) + "\n")
+    ours = {rows[n][1]["i"] for n in rows if ok[n]}; only = 0
+    for c in comps:
+        i = c.findtext("id").removesuffix(".desktop")
+        if c.get("type") == "desktop-application" and i not in ours and c.find("bundle") is not None:
+            f.write(json.dumps({"n": "flathub:" + i, **flathub(c.findtext("id"), c)}, ensure_ascii=False, separators=(",", ":")) + "\n"); only += 1
 (out / "store.jsonl.tmp").rename(out / "store.jsonl")
 (keep / "weak.txt").write_text("\n".join(f"{n} | {w}" for n, w in weak.items() if n in rows and not w[1]))
 (keep / "unsure.txt").write_text("\n".join(unsure))
-print(f"{sum(ok.values())} apps with a page, {len(ok) - sum(ok.values())} without a finished build, {len(unsure)} not sure (left out), {len(comps) - len(cands)} not in Nixpkgs by name")
+print(f"{only} only from Flathub, {sum(ok.values())} of ours with a page, {len(ok) - sum(ok.values())} without a finished build, {len(unsure)} not sure (left out), {len(comps) - len(cands)} not in Nixpkgs by name")

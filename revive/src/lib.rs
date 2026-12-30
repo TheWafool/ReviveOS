@@ -8,6 +8,8 @@ pub mod config;
 pub mod desktop;
 pub mod disks;
 pub mod etc;
+pub mod files;
+pub mod flat;
 pub mod guard;
 pub mod init;
 pub mod kit;

@@ -243,6 +243,11 @@ pub fn session() -> Result<()> {
 
 /// Tells background services, such as file choosers, that the desktop is up and where.
 fn announce() {
+    // The desktop only notices new Flathub apps if their folder is there from the start.
+    if let Some(home) = std::env::var_os("HOME") {
+        let apps = Path::new(&home).join(".local/share/flatpak/exports/share/applications");
+        let _ = fs::create_dir_all(apps);
+    }
     let names = [
         "import-environment",
         // Without these, apps opened by other apps are not found.
@@ -288,7 +293,7 @@ pub fn run(args: &[String]) -> Result<()> {
         Some("start") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "toggle"],
         Some("edit") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "edit"],
         Some("lock") => vec!["quickshell", "-p", &shell, "ipc", "call", "lock", "lock"],
-        Some("files") => vec!["sh", "-c", "xdg-open \"$HOME\""],
+        Some("files") => vec!["revive", "app", "files"],
         Some("shot") => return shot(args.get(1).is_some_and(|a| a == "area")),
         Some("keep") => return keep(args.get(1).context("which app?")?),
         // Every app gets a group of its own, so the guard can hold a greedy one back.

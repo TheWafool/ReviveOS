@@ -109,6 +109,23 @@ fn make_catalog(
         });
     }
     ensure!(lines.len() > 1, "the package list is empty");
+    // The rest of the pages belong to apps that only Flathub has.
+    for (name, page) in pages {
+        ensure!(
+            name.starts_with(revive::flat::MARK),
+            "no package for the page of {name}"
+        );
+        let p = Package {
+            name,
+            version: page.version.clone(),
+            about: page.short.clone(),
+            program: None,
+            paths: Vec::new(),
+            closed: page.closed,
+            page: Some(page),
+        };
+        lines.push(serde_json::to_string(&p)?);
+    }
     for (app, other) in TOGETHER {
         let at = |name: &str| {
             let start = format!("{{\"n\":\"{name}\",");
