@@ -1,16 +1,101 @@
 # Packages the installer offers. The names are those of `pkg search`.
-# = Group
+# Only free software: tests/extras.py checks that, and tools/build.sh runs it.
+# = Group | home or server      (without: both)
 # + package | what it is        (ticked at first)
 # - package | what it is        (not ticked at first)
 
-= Desktop
+= Desktop | home
 + revive-desktop | windows, taskbar, start menu. Early version
++ kdePackages.dolphin | file manager
++ kdePackages.gwenview | pictures
++ kdePackages.okular | PDF and other documents
++ kdePackages.ark | zip and other archives
++ kdePackages.kate | text editor
 
-= Server
-- openssh | log in from another PC
-- tmux | keeps programs running after you log out
-- podman | run containers
-- rsync | copy and back up files
+= Browsers | home
++ firefox | the usual choice, from Mozilla
+- librewolf | Firefox with stricter privacy
+- ungoogled-chromium | Chromium without Google's services
+- brave | Chromium that blocks ads
+
+= Email | home
+- thunderbirdPackages.thunderbird-esr | Thunderbird, the popular one
+- evolution | mail, calendar and contacts, like Outlook
+- geary | simple and clean
+- claws-mail | small and fast
+
+= Office | home
+- libreoffice-qt | the full suite: text, tables, slides
+- onlyoffice-desktopeditors | closest to Microsoft Office's look and files
+- abiword | text only, small
+- gnumeric | tables only, small
+
+= Torrents | home
+- qbittorrent | the popular one, no ads
+- transmission_4-qt | simple
+- deluge | with plugins
+
+= VPN | home
+- proton-vpn | Proton's app, has a free plan
+- mullvad-vpn | Mullvad's app, needs a paid account
+- riseup-vpn | free, no account
+- tailscale | connects your own devices
+
+= Chat | home
+- signal-desktop | private messages, needs a phone
+- telegram-desktop | Telegram
+- element-desktop | Matrix
+
+= Pictures and video | home
+- vlc | plays everything
+- mpv | plays everything, small
+- gimp | edit photos
+- krita | paint
+- inkscape | logos and drawings
+- kdePackages.kdenlive | cut videos
+- obs-studio | record and stream the screen
+- audacity | record and cut sound
+- blender | 3D
+- handbrake | convert videos
+
+= Passwords and files | home
+- keepassxc | passwords in a file of your own
+- bitwarden-desktop | passwords in the cloud
+- syncthing | keeps folders the same on your devices
+- localsend | send files to nearby phones and PCs
+- calibre | e-books
+- joplin-desktop | notes
+
+= Games | home
+- supertuxkart | racing
+- luanti | a world of blocks
+
+= Server | server
++ openssh | log in from another PC
++ tmux | keeps programs running after you log out
++ rsync | copy and back up files
+- tailscale | reach this server from anywhere
+
+= Containers | server
+- docker | the popular one, with Compose
+- lazydocker | see and control Docker in the terminal
+- podman | like Docker, without a background service
+
+= Web and databases | server
+- caddy | web server, gets HTTPS by itself
+- postgresql | database
+- mariadb | database, works like MySQL
+- valkey | fast store, works like Redis
+
+= Files and media | server
+- samba | shared folders for Windows, Mac and Linux
+- jellyfin | your films and music, at port 8096
+- forgejo | your own GitHub, at port 3000
+
+= Backup | server
+- restic | encrypted backups to a drive or the cloud
+- borgbackup | small backups, over SSH
+- rclone | copies to and from cloud storage
 
 = Terminal
 + fish | the shell. Without it you get bash
@@ -37,7 +122,7 @@
 - nodejs | JavaScript
 - rustup | Rust
 - neovim | text editor
-- claude-code | Claude in the terminal, needs an account
+- vscodium | code editor, VS Code without Microsoft's parts
 
 = Sound and video
 - ffmpeg | convert sound and video

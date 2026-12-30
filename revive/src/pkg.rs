@@ -247,6 +247,11 @@ fn install(sys: &System, names: &[String], yes: bool) -> Result<()> {
         "Installed {}. Undo with `pkg undo`.",
         names.join(", ")
     ));
+    for unit in names.iter().filter_map(|n| crate::services::unit(n)) {
+        say!(
+            "It has a background service that is off. Turn it on: sudo systemctl enable --now {unit}"
+        );
+    }
     Ok(())
 }
 

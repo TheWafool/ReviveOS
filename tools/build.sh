@@ -11,6 +11,7 @@ nixpkgs=${NIXPKGS:-$HOME/.cache/reviveos/nixpkgs}
 url=$(cat "$out/nixpkgs.url")
 key=${KEY:-$HOME/.config/reviveos/catalog-key.pem}
 export PATH=$HOME/.nix-profile/bin:$PATH
+python3 tests/extras.py | tail -1   # stops here if the installer offers something that is not free or not there
 nix-instantiate --eval --strict --json tools/base.nix --argstr nixpkgs "$nixpkgs" > "$out/base.json"
 nix-store -r $(jq -r '[.base,.rescue|to_entries[].value]+.tools|flatten|unique[]' "$out/base.json") --add-root "$out/roots/build" > /dev/null 2>&1
 for t in $(jq -r '.tools[]' "$out/base.json"); do PATH=$t/bin:$PATH; done

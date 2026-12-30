@@ -19,6 +19,7 @@ pub mod other;
 pub mod pkg;
 pub mod repair;
 pub mod screen;
+pub mod services;
 pub mod setup;
 pub mod splash;
 pub mod store;

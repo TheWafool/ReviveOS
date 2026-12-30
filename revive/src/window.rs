@@ -747,12 +747,14 @@ pub fn ask(question: &str, default: &str, secret: bool) -> Result<String> {
 }
 
 /// A group in the package chooser.
+#[derive(Clone)]
 pub struct Group {
     pub name: String,
     pub open: bool,
     pub items: Vec<Pick>,
 }
 
+#[derive(Clone)]
 pub struct Pick {
     pub name: String,
     pub about: String,

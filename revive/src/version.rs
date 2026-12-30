@@ -242,6 +242,7 @@ impl System {
             self.merge(&dirs, &run.join(to), &["README"])?;
         }
         crate::etc::add_units(&run)?;
+        crate::services::add(&run, &v.apps)?;
         if tmp.join("desktop").exists() {
             crate::desktop::add_units(&run)?;
         }

@@ -50,9 +50,6 @@ pub struct Answers {
     pub keymap: String,
     #[serde(default)]
     pub server: String,
-    /// Without a desktop, and with remote login turned on.
-    #[serde(default)]
-    pub headless: bool,
     /// More packages to install, by name.
     #[serde(default)]
     pub extras: Vec<String>,
@@ -135,13 +132,24 @@ fn table(text: &str) -> impl Iterator<Item = Vec<&str>> {
         .map(|l| l.split('|').map(str::trim).collect())
 }
 
-/// The package groups, without packages this catalog does not have.
-fn groups() -> Result<Vec<Group>> {
+/// As in extras.txt.
+const EDITIONS: [&str; 2] = ["home", "server"];
+
+/// The package groups of an edition (0 home, 1 server), without packages this catalog does not
+/// have.
+fn groups(edition: usize) -> Result<Vec<Group>> {
     let catalog = catalog::Catalog::open(Path::new(CATALOG))?;
     let mut out: Vec<Group> = Vec::new();
+    let mut skip = false;
     for l in table(include_str!("extras.txt")) {
         let (kind, name) = l[0].split_at(1);
         let name = name.trim().to_owned();
+        if kind == "=" {
+            skip = l.get(1).is_some_and(|e| *e != EDITIONS[edition]);
+        }
+        if skip {
+            continue;
+        }
         if kind == "=" {
             out.push(Group {
                 name,
@@ -271,7 +279,7 @@ fn questions() -> Result<Option<Answers>> {
     let places = places()?;
     let keyboards: Vec<Vec<&str>> = table(include_str!("keyboards.txt")).collect();
     let zones = zones()?;
-    let mut groups = groups()?;
+    let mut groups = groups(0)?;
     let mut fields = [
         Field::new("Your user name", "", "small letters, such as sam"),
         Field::secret("Password", "", "also needed for changes to the system"),
@@ -301,14 +309,7 @@ fn questions() -> Result<Option<Answers>> {
                 let pick = window::list("", &items, edition)?;
                 if let Some(i) = pick.filter(|i| *i != edition) {
                     edition = i;
-                    for g in &mut groups {
-                        let on = match g.name.as_str() {
-                            "Desktop" => edition == 0,
-                            "Server" => edition == 1,
-                            _ => continue,
-                        };
-                        g.items.iter_mut().for_each(|p| p.on = on);
-                    }
+                    groups = self::groups(edition)?;
                 }
                 pick.is_some()
             }
@@ -451,7 +452,6 @@ fn questions() -> Result<Option<Answers>> {
         timezone: zone.map_or_else(utc, |z| zones[z].0.clone()),
         keymap: keyboards[keyboard][0].to_owned(),
         server: String::new(),
-        headless: edition == 1,
         extras: groups
             .into_iter()
             .flat_map(|g| g.items)
@@ -743,11 +743,7 @@ pub fn install(a: &Answers) -> Result<()> {
     system.set_current(1)?;
     let fish = v.apps.iter().any(|a| a.name == "fish");
     settings(target, a, &root_id, &boot_id, fish)?;
-    if a.headless && v.apps.iter().any(|a| a.name == "openssh") {
-        let on = target.join("etc/systemd/system/multi-user.target.wants");
-        fs::create_dir_all(&on)?;
-        std::os::unix::fs::symlink("/run/systemd/system/sshd.service", on.join("sshd.service"))?;
-    }
+    crate::services::enable(target, &v.apps)?;
 
     window::step(4);
     say!("Writing the boot files...");
@@ -925,7 +921,11 @@ mod tests {
     #[test]
     fn tables_are_complete() {
         for l in table(include_str!("extras.txt")) {
-            assert_eq!(l.len(), if l[0].starts_with('=') { 1 } else { 2 }, "{l:?}");
+            if l[0].starts_with('=') {
+                assert!(l.get(1).is_none_or(|e| EDITIONS.contains(e)), "{l:?}");
+            } else {
+                assert_eq!(l.len(), 2, "{l:?}");
+            }
             assert!(
                 ["= ", "+ ", "- "].iter().any(|k| l[0].starts_with(k)),
                 "{l:?}"
