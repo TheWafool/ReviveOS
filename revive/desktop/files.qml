@@ -249,7 +249,7 @@ ShellRoot {
                 l.push(["Move to trash", () => trash()]);
             } else {
                 l = [["New folder", () => folder()], ["Paste", () => paste()], ["Select all", () => picked = range(0, model.count - 1)], ["Open a terminal here", () => Quickshell.execDetached({
-                            command: ["revive", "desk", "open", "foot", "foot"],
+                            command: ["revive", "desk", "open", "revive-terminal", "revive", "app", "terminal"],
                             workingDirectory: dir
                         })]];
             }

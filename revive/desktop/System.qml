@@ -36,12 +36,11 @@ Singleton {
 
     // Opens folders, if a file manager is installed.
     readonly property bool files: [...DesktopEntries.applications.values].some(a => a.categories.includes("FileManager"))
-    readonly property var apps: [...DesktopEntries.applications.values].filter(a => !a.noDisplay && !["footclient", "foot-server"].includes(a.id)).sort((a, b) => title(a).localeCompare(title(b)))
+    readonly property var apps: [...DesktopEntries.applications.values].filter(a => !a.noDisplay && !["foot", "footclient", "foot-server"].includes(a.id)).sort((a, b) => title(a).localeCompare(title(b)))
 
     // Some programs have names that say nothing.
     function title(app: var): string {
         return ({
-                foot: "Terminal",
                 btop: "Monitor"
             })[app.id] ?? app.name;
     }
@@ -64,14 +63,14 @@ Singleton {
         if (folder)
             return Quickshell.iconPath("folder");
         if (["png", "jpg", "jpeg", "webp", "svg"].includes(e))
-            return "file://" + path;
+            return "file://" + path.split("/").map(encodeURIComponent).join("/");
         return Quickshell.iconPath(Object.keys(types).find(t => types[t].split(" ").includes(e)) ?? "text-x-generic", "text-x-generic");
     }
     function open(app: var): void {
         Settings.count(app.id);
-        const words = app.runInTerminal ? ["foot", ...app.command] : app.command;
+        const words = app.runInTerminal ? ["revive", "app", "terminal", ...app.command] : app.command;
         Quickshell.execDetached({
-            command: ["revive", "desk", "open", app.runInTerminal ? "foot" : app.startupClass || app.id, ...words],
+            command: ["revive", "desk", "open", app.runInTerminal ? "revive-terminal" : app.startupClass || app.id, ...words],
             workingDirectory: app.workingDirectory || Quickshell.env("HOME")
         });
     }

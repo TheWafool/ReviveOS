@@ -6,7 +6,7 @@
 
 = Desktop | home
 + revive-desktop | windows, taskbar, start menu. Early version
-+ kdePackages.dolphin | file manager
+- kdePackages.dolphin | file manager
 + kdePackages.gwenview | pictures
 + kdePackages.okular | PDF and other documents
 + kdePackages.ark | zip and other archives

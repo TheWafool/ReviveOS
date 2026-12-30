@@ -624,7 +624,7 @@ ShellRoot {
                 Press {
                     text: "Open"
                     back: Theme.raised
-                    onPressed: System.run("foot", "foot", "-T", "Repair", "sudo", "-p", "Your password: ", "revive")
+                    onPressed: System.run("revive-terminal", "revive", "app", "terminal", "sudo", "-p", "Your password: ", "revive")
                 }
             }
         }

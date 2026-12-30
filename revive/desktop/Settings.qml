@@ -163,7 +163,7 @@ Singleton {
                         set: {}
                     }))
             property var look: ({})
-            property var pinned: ["foot"]
+            property var pinned: ["revive-files", "revive-terminal"]
             property var used: ({})
             property var opt: ({})
         }

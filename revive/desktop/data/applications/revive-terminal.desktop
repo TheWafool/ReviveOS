@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=Type commands
+Exec=revive app terminal
+Icon=utilities-terminal
+Categories=System;TerminalEmulator;
+Keywords=console;shell;command;bash;fish;foot;
+StartupWMClass=revive-terminal

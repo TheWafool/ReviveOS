@@ -2,8 +2,8 @@
 //! packages, installing and repairing. Its name decides which part runs.
 
 use revive::{
-    activate, addon, auto, boot, closed, desktop, files, guard, init, kit, modules, net, pkg, repair,
-    screen, setup, splash, sys, ui, version,
+    activate, addon, auto, boot, closed, desktop, files, guard, init, kit, modules, net, pkg,
+    repair, screen, setup, splash, sys, term, ui, version,
 };
 use std::path::Path;
 
@@ -90,6 +90,7 @@ fn main() {
             Some(("inside", r)) => closed::enter(r),
             Some(("guard", _)) => guard::run(),
             Some(("files", r)) => files::main(r),
+            Some(("term-host", r)) => term::host(r),
             Some(("choke", r)) => guard::send(r),
             Some(("rescue-start", _)) => init::rescue_start(),
             Some(("rescue-shell", _)) => init::rescue_shell(),

@@ -16,7 +16,9 @@
   <keyboard>
     <default/>
     <keybind key="Super_L" onRelease="yes"><action name="Execute" command="revive desk start"/></keybind>
-    <keybind key="W-Return"><action name="Execute" command="revive desk open foot foot"/></keybind>
+    <keybind key="W-Return"><action name="Execute" command="revive desk open revive-terminal revive app terminal"/></keybind>
+    <!-- A plain one that needs next to nothing, for when the desktop is in trouble. -->
+    <keybind key="W-S-Return"><action name="Execute" command="revive desk open foot foot"/></keybind>
     <keybind key="W-l"><action name="Execute" command="revive desk lock"/></keybind>
     <keybind key="W-e"><action name="Execute" command="revive desk files"/></keybind>
     <keybind key="Print"><action name="Execute" command="revive desk shot"/></keybind>

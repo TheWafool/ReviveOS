@@ -167,6 +167,11 @@ fn files() -> Vec<(&'static str, Kind)> {
                 "[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-font-name=Figtree Medium 10.5\n",
             ),
         ),
+        // What opens what, until the user chooses something else.
+        (
+            "xdg/mimeapps.list",
+            text("[Default Applications]\ninode/directory=revive-files.desktop\n"),
+        ),
         (
             "xdg/foot/foot.ini",
             text(include_str!("../desktop/foot.ini")),

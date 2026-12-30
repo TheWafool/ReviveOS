@@ -343,7 +343,7 @@ Popup {
         Place {
             width: 190
             text: "Repair"
-            onPressed: menu.run("revive", "desk", "open", "foot", "foot", "-T", "Repair", "sudo", "-p", "Your password: ", "revive")
+            onPressed: menu.run("revive", "desk", "open", "revive-terminal", "revive", "app", "terminal", "sudo", "-p", "Your password: ", "revive")
         }
     }
     Row {

@@ -26,6 +26,7 @@ pub mod setup;
 pub mod splash;
 pub mod store;
 pub mod sys;
+pub mod term;
 pub mod ui;
 pub mod vault;
 pub mod version;
