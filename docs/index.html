@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReviveOS</title>
+<meta name="description" content="A Linux system that keeps answering when an app goes wild, and repairs itself when it does not start.">
+<meta name="theme-color" content="#0c2d36">
+<meta property="og:title" content="ReviveOS">
+<meta property="og:description" content="A Linux system that keeps answering, and repairs itself.">
+<meta property="og:image" content="https://thewafool.github.io/ReviveOS/site/share.jpg">
+<link rel="icon" href="site/orb.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Figtree; src: url(site/figtree-medium.woff2) format("woff2"); font-weight: 500; font-display: swap }
+@font-face { font-family: Figtree; src: url(site/figtree-bold.woff2) format("woff2"); font-weight: 700; font-display: swap }
+:root { --paper: #182328; --panel: #0c2d36; --white: #f2f6f7; --mist: #bcd0d5; --main: #5addea; --dark: #021217 }
+* { box-sizing: border-box; margin: 0 }
+html { scroll-behavior: smooth; scroll-padding-top: 72px }
+body { font: 500 18px/1.55 Figtree, system-ui, sans-serif; color: var(--white); background: linear-gradient(#0a2f39b0, #0a2f39b0), #0a3f4b url(site/back.webp) center/cover fixed }
+a { color: var(--main); text-underline-offset: 3px }
+a:focus-visible { outline: 3px solid var(--main); outline-offset: 3px; border-radius: 4px }
+h1, h2 { line-height: 1.12; letter-spacing: -.015em; text-wrap: balance }
+h1 { font-size: clamp(34px, 5vw, 56px) } h2 { font-size: clamp(25px, 3vw, 34px); margin-bottom: 12px }
+p { max-width: 62ch } p + p { margin-top: 12px }
+code { font: 500 .92em ui-monospace, "DejaVu Sans Mono", monospace; background: #0006; border-radius: 4px; padding: 2px 6px }
+img { display: block; max-width: 100%; height: auto }
+.wrap { width: min(1120px, 100% - 32px); margin-inline: auto }
+
+.bar { position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--dark); box-shadow: inset 0 1px #ffffff70, inset 0 -1px #ffffff30, 0 3px 18px #000a0e80;
+  background: linear-gradient(#ffffff40, #ffffff18 30%, #ffffff0c 49%, transparent 50%), #10424ff5 }
+.bar .wrap { display: flex; align-items: center; gap: 4px; height: 54px }
+.bar strong { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 20px }
+.bar a { color: var(--white); text-decoration: none; padding: 8px 13px; border-radius: 4px; border: 1px solid transparent; font-size: 16px }
+.bar a:hover { border-color: var(--dark); background: linear-gradient(#ffffff60, #ffffff30 49%, #ffffff14 51%, #ffffff40); box-shadow: inset 0 0 0 1px #ffffff50 }
+
+.top { padding: 64px 0 44px } .top p { font-size: 21px; margin-top: 18px; max-width: 54ch }
+.state { display: inline-block; margin-top: 24px; padding: 11px 16px; border-radius: 6px; background: var(--paper); border: 1px solid var(--dark); font-size: 17px }
+.state b { color: #f2c98a }
+
+figure { border-radius: 9px; padding: 7px; border: 1px solid var(--dark); background: linear-gradient(#ffffff66, #ffffff22 34px, #ffffff14), #14505e; box-shadow: inset 0 0 0 1px #ffffff58, 0 14px 44px #000a0e90 }
+figure img { border: 1px solid var(--dark); border-radius: 3px; width: 100% }
+
+.sheet { margin-top: 56px; padding: 12px clamp(20px, 4vw, 52px); border-radius: 9px; background: var(--paper); border: 1px solid var(--dark); box-shadow: inset 0 0 0 1px #ffffff20, 0 14px 44px #000a0e70 }
+.sheet section { padding: 44px 0 } .sheet section + section { border-top: 1px solid #ffffff20 }
+.pair { display: grid; grid-template-columns: 5fr 7fr; gap: 44px; align-items: center }
+.lists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 44px; margin-top: 18px }
+h3 { font-size: 18px; margin-bottom: 6px } ul { padding-left: 20px } li { margin: 5px 0; color: var(--mist) } li::marker { color: var(--main) }
+
+.give { display: grid; grid-template-columns: 1fr auto; gap: 44px; align-items: center }
+.give img { width: 190px; border-radius: 8px } 
+.button { display: inline-block; margin-top: 20px; padding: 11px 22px; border-radius: 5px; border: 1px solid var(--dark); color: #04181c; font-weight: 700; text-decoration: none;
+  background: linear-gradient(#8fe9f2, #4cc4d3 49%, #23a5b8 51%, #5addea); box-shadow: inset 0 0 0 1px #ffffff80 }
+.button:hover { filter: brightness(1.12) }
+footer { padding: 32px 0 48px; font-size: 16px } footer a { color: inherit }
+
+@media (max-width: 800px) { .pair, .lists { grid-template-columns: 1fr; gap: 24px } .top { padding: 40px 0 30px } }
+@media (max-width: 560px) { body { font-size: 17px } .bar a { padding: 8px 9px } .bar strong span { display: none } .give { grid-template-columns: 1fr; gap: 24px } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
+</style>
+</head>
+<body>
+<nav class="bar"><div class="wrap">
+  <strong><img src="site/orb.svg" alt="" width="40" height="40"><span>ReviveOS</span></strong>
+  <a href="#state">Progress</a><a href="#give">Donate</a><a href="https://github.com/TheWafool/ReviveOS">Code</a>
+</div></nav>
+
+<main class="wrap">
+  <header class="top">
+    <h1>The PC that doesn't freeze when an app does.</h1>
+    <p>ReviveOS is a Linux system in the making. It holds greedy apps back before they take the whole PC down, and when it doesn't start, it repairs itself.</p>
+    <p class="state"><b>No download yet.</b> So far it has only run in virtual machines.</p>
+  </header>
+
+  <figure><img src="site/desktop.webp" width="1280" height="800" alt="The ReviveOS desktop with its start menu open over a terminal window"></figure>
+
+  <div class="sheet">
+    <section class="pair">
+      <div>
+        <h2>One key stops everything</h2>
+        <p>Press Pause, or Super and Esc. Every app stands still and you see which one is eating the memory. Press again and only the greedy ones close.</p>
+        <p>Most of the time you won't need it. In a test with 4 GB of memory, one program grabbed 3.2 GB. ReviveOS paused it, and the desktop always answered within about a second.</p>
+      </div>
+      <figure><img src="site/paused.webp" width="760" height="475" loading="lazy" alt="A panel at the bottom right says that everything is paused and lists the open app with its memory use"></figure>
+    </section>
+
+    <section class="pair">
+      <div>
+        <h2>It repairs itself</h2>
+        <p>If an update doesn't start, ReviveOS goes back to the version that did. If something else is broken, a rescue system on the drive opens, looks for the cause, fixes it and restarts to check.</p>
+        <p>The same rescue system is the installer, so one USB stick does both.</p>
+      </div>
+      <figure><img src="site/installer.webp" width="1000" height="625" loading="lazy" alt="The last page of the installer, listing disk, keyboard, time zone, account and packages"></figure>
+    </section>
+
+    <section class="pair">
+      <div>
+        <h2>Move things where you want them</h2>
+        <p>Drag widgets onto the taskbar, drag them off again, set up each one. Put the bar at the top, make it float, or shrink it to a dock. Undo brings back whatever you didn't like.</p>
+      </div>
+      <figure><img src="site/editor.webp" width="1280" height="800" loading="lazy" alt="The taskbar editor, with widgets on the left and the settings of the bar on the right"></figure>
+    </section>
+
+    <section>
+      <h2>Apps without the hunt</h2>
+      <p><code>pkg install firefox</code> gets it, <code>pkg undo</code> takes it back. There are about 90,000 packages, built by the <a href="https://github.com/NixOS/nixpkgs">Nixpkgs</a> project. You don't have to learn Nix to use them.</p>
+    </section>
+
+    <section id="state">
+      <h2>How far it is</h2>
+      <p>Please don't put it on a PC you need. A download will appear here once it has proven itself on real PCs.</p>
+      <div class="lists">
+        <div><h3>Works in virtual machines</h3><ul>
+          <li>Installing over the internet</li><li>Installing, updating and undoing packages</li><li>Going back after a failed update, and repair</li><li>Holding greedy apps back, and the pause key</li><li>Login, taskbar, start menu, quick settings</li></ul></div>
+        <div><h3>Still missing</h3><ul>
+          <li>Tests on real PCs and graphics cards</li><li>Notifications and window previews</li><li>File manager, app store, settings app</li><li>Addons you can write yourself</li><li>Support for Secure Boot</li></ul></div>
+      </div>
+    </section>
+
+    <section id="give" class="give">
+      <div>
+        <h2>Help it along</h2>
+        <p>ReviveOS is free and its code is open. If you'd like to chip in anyway, you can send something with Cash App.</p>
+        <a class="button" href="https://cash.app/$youbeenwaffled">Donate with Cash App</a>
+      </div>
+      <img src="site/donate.svg" width="190" height="190" alt="QR code for cash.app/$youbeenwaffled">
+    </section>
+  </div>
+
+  <footer>Free software under the GPL 3.0. <a href="https://github.com/TheWafool/ReviveOS/issues">Report a problem or suggest something</a></footer>
+</main>
+</body>
+</html>

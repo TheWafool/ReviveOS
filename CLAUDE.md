@@ -58,7 +58,7 @@ The rule for every choice (user, 2026-12-29): stable, reliable, fixable, fast, e
 - Bottom bar like KDE's; the desktop switcher is not on it by default. Everything on it is a movable widget with its own settings, changed in a real editor (`Editor.qml`), not a list of switches.
 - **Addons:** folders with an info file and `main.lua`; Lua, not a language of our own. An addon can bring widgets, panels, shortcuts, search results, background jobs and settings. Each runs as its own limited process, so it can never freeze the desktop. One documentation page for people and agents, `revive addon new NAME`. Not built yet.
 - **Look: KDE's order and customizing, Windows 7's glass and depth**, with our own art (user: "I love kde and windows 7"). Rejected before: flat teal on teal ("too flat", "tech demo"), and frosted panels on 3D waves with a centered clock ("very ai-designed").
-- **Website:** GitHub Pages at thewafool.github.io/ReviveOS with downloads and a donate button (Cash App, $cashtag still needed). Never publish the credit union account number. Not built yet.
+- **Website:** `docs/index.html`, served by GitHub Pages from `main` at https://thewafool.github.io/ReviveOS/. No downloads until the desktop is tested on real PCs and cache.nixos.org has been asked. Donations: Cash App `$youbeenwaffled`. Never put the user's real name or bank details in the repo or on the site.
 - Repo: github.com/TheWafool/ReviveOS, public. Commit only with the GitHub noreply address, which is set in this repo.
 
 ## Status
