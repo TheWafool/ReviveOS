@@ -21,7 +21,7 @@ start)
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
     -drive "if=pflash,format=raw,file=$d/vars.fd" \
     -drive "file=$d/disk.qcow2,if=none,id=hd,discard=unmap,cache=writeback" -device "${DISK:-nvme},drive=hd,serial=test,bootindex=2" \
-    "${media[@]}" -netdev user,id=n0 -device "${NET:-e1000e},netdev=n0,id=nic0" -rtc "base=${CLOCK:-utc}" -device virtio-rng-pci \
+    ${DRIVE2:+-drive "file=$DRIVE2,if=none,id=d2,format=raw" -device qemu-xhci,id=x2 -device usb-storage,bus=x2.0,drive=d2} "${media[@]}" -netdev user,id=n0 -device "${NET:-e1000e},netdev=n0,id=nic0" -rtc "base=${CLOCK:-utc}" -device virtio-rng-pci \
     -smbios "type=11,value=io.systemd.stub.kernel-cmdline-extra=console=tty0 console=ttyS0 ${EXTRA:-}" \
     -chardev "socket,id=s,path=$d/serial,server=on,wait=off,logfile=$d/log" -serial chardev:s \
     -monitor "unix:$d/mon,server=on,wait=off"
@@ -88,7 +88,7 @@ for want, send in zip(steps[::2], steps[1::2] + [""]):
         try: buf += re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", s.recv(65536).decode(errors="replace"))
         except TimeoutError: pass
     print("saw:", want); buf = buf.split(want, 1)[1] if want else buf; time.sleep(0.4)
-    s.sendall(send.replace("\\r", "\r").encode())
+    s.sendall(send.replace("\\r", "\r").replace("\\x1b", "\x1b").encode())
 P
   ;;
 net) mon "set_link n0 $3" ;;                 # net NAME off|on

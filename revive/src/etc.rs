@@ -162,7 +162,7 @@ fn files() -> Vec<(&'static str, Kind)> {
         (
             "revive/revive.conf",
             text(
-                "# ReviveOS settings.\n\n# Where `pkg update` looks for new catalogs. Empty: updates are off.\nserver =\n\n# Repair helper: leave empty to use OVHcloud's free, no-account model.\n# Any OpenAI-compatible service works: set its address, model and your key.\nai_url =\nai_model =\nai_key =\n",
+                "# ReviveOS settings.\n\n# Where `pkg update` looks for new catalogs. Empty: updates are off.\nserver =\n\n# Repair helper (`revive ai`): two free services work without an account.\n# To use your own OpenAI-compatible service, set its address, model and key.\nai_url =\nai_model =\nai_key =\n",
             ),
         ),
         (
@@ -219,12 +219,13 @@ pub fn sync(root: &Path) -> Result<Vec<String>> {
                     (Some(_), None) => true,
                 };
                 let to = if edited {
-                    // Offer each new default once, not on every start.
-                    if state.get(&format!("{name}.new")) == Some(&new) {
+                    kept.push(name.to_owned());
+                    // Offer a default only when it is really new, and only once.
+                    let known = [name.to_owned(), format!("{name}.new")];
+                    if known.iter().any(|k| state.get(k) == Some(&new)) {
                         continue;
                     }
                     state.insert(format!("{name}.new"), new);
-                    kept.push(name.to_owned());
                     root.join("etc").join(format!("{name}.new"))
                 } else {
                     state.insert(name.to_owned(), new);
@@ -409,8 +410,21 @@ mod tests {
         fs::write(&hosts, "10.0.0.1 mine\n").unwrap();
         assert_eq!(sync(&root).unwrap(), ["hosts"]);
         assert_eq!(fs::read_to_string(&hosts).unwrap(), "10.0.0.1 mine\n");
+        assert!(
+            !root.join("etc/hosts.new").exists(),
+            "the default is not new"
+        );
+        // When the default changes, it is offered once next to the edited file.
+        let state = root.join("var/lib/revive/etc.json");
+        let mut map: BTreeMap<String, String> =
+            serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+        map.insert("hosts".into(), sum(b"older default"));
+        fs::write(&state, serde_json::to_vec(&map).unwrap()).unwrap();
+        sync(&root).unwrap();
         assert!(root.join("etc/hosts.new").exists());
-        assert!(sync(&root).unwrap().is_empty(), "asks only once");
+        fs::remove_file(root.join("etc/hosts.new")).unwrap();
+        assert_eq!(sync(&root).unwrap(), ["hosts"]);
+        assert!(!root.join("etc/hosts.new").exists(), "offered only once");
         // An untouched file with an old default is replaced.
         fs::write(root.join("etc/issue"), "old").unwrap();
         let state = root.join("var/lib/revive/etc.json");
@@ -418,7 +432,7 @@ mod tests {
             serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
         map.insert("issue".into(), sum(b"old"));
         fs::write(&state, serde_json::to_vec(&map).unwrap()).unwrap();
-        assert!(sync(&root).unwrap().is_empty());
+        assert_eq!(sync(&root).unwrap(), ["hosts"]);
         assert_ne!(fs::read_to_string(root.join("etc/issue")).unwrap(), "old");
         fs::remove_dir_all(&root).unwrap();
     }

@@ -318,7 +318,7 @@ pub fn check() -> Result<()> {
         }
         for f in etc::sync(root)? {
             ui::warn(&format!(
-                "/etc/{f} has your changes. If it causes trouble, the default is in /etc/{f}.new"
+                "/etc/{f} was changed. To get the default back, delete that file and run Check again."
             ));
         }
         for f in ["passwd", "group", "shadow", "fstab"] {
