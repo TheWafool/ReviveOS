@@ -6,6 +6,12 @@
 = Desktop
 + revive-desktop | windows, taskbar, start menu. Early version
 
+= Server
+- openssh | log in from another PC
+- tmux | keeps programs running after you log out
+- podman | run containers
+- rsync | copy and back up files
+
 = Terminal
 + fish | the shell. Without it you get bash
 + eza | ls with colors

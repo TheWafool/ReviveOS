@@ -5,7 +5,7 @@ use crate::disks::{self, Installed};
 use crate::store::{self, Store};
 use crate::ui::{self, size};
 use crate::version::{System, Version};
-use crate::{activate, etc, net, pkg, say, setup, sys, window};
+use crate::{activate, etc, kit, net, other, pkg, say, setup, sys, window};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::HashSet;
 use std::fs;
@@ -61,7 +61,22 @@ pub fn menu(auto: bool) -> Result<()> {
     let mut items = vec![entry("Repair this PC", "", crate::auto::main)];
     if rescue {
         items.push(entry("Install ReviveOS", "", || setup::main(&[])));
+        items.push(entry(
+            "Repair another system",
+            "Windows, Linux",
+            other::menu,
+        ));
         items.push(entry("Get my files", "to another drive", rescue_files));
+        items.push(entry(
+            "Drives and files",
+            "health, copy, deleted files, USB sticks",
+            drives,
+        ));
+        items.push(entry(
+            "AI helper",
+            "Claude Code, with your own account",
+            kit::ai,
+        ));
     }
     items.push(entry("Wi-Fi", "", net::wifi));
     items.push(entry(
@@ -109,6 +124,31 @@ fn back() -> Result<()> {
     if window::is_open() {
         window::buttons("", &[window::Button::new("Back")], None)?;
     }
+    Ok(())
+}
+
+fn drives() -> Result<()> {
+    let items = [
+        entry(
+            "Health",
+            "what the drives say about themselves",
+            kit::health,
+        ),
+        entry("Copy a whole drive", "also a dying one", kit::copy_drive),
+        entry(
+            "Deleted files",
+            "find files and partitions again",
+            kit::deleted_files,
+        ),
+        entry(
+            "Write an ISO",
+            "make another USB stick start",
+            kit::write_iso,
+        ),
+        entry("Files on the stick", "", kit::files),
+    ];
+    while choose("Drives and files", "", &items)? {}
+    window::page("", "");
     Ok(())
 }
 

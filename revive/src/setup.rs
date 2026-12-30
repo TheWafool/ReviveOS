@@ -50,6 +50,9 @@ pub struct Answers {
     pub keymap: String,
     #[serde(default)]
     pub server: String,
+    /// Without a desktop, and with remote login turned on.
+    #[serde(default)]
+    pub headless: bool,
     /// More packages to install, by name.
     #[serde(default)]
     pub extras: Vec<String>,
@@ -253,7 +256,8 @@ fn places() -> Result<Vec<Place>> {
     Ok(out)
 }
 
-const STEPS: [&str; 6] = [
+const STEPS: [&str; 7] = [
+    "Edition",
     "Disk",
     "Keyboard",
     "Time zone",
@@ -275,6 +279,7 @@ fn questions() -> Result<Option<Answers>> {
         Field::new("Name of this PC", "revive", "as seen on your network"),
     ];
     let (mut place, mut keyboard, mut zone) = (0, 0, None);
+    let mut edition = 0;
     let mut at: usize = 1;
     let pairs = |v: Vec<(String, String)>| v;
     loop {
@@ -285,6 +290,29 @@ fn questions() -> Result<Option<Answers>> {
         let next = match at {
             0 => return Ok(None),
             1 => {
+                page("What is this PC for?", "Both can become the other later.");
+                let items = vec![
+                    ("Home".to_owned(), "Desktop, apps and games".to_owned()),
+                    (
+                        "Server".to_owned(),
+                        "No desktop. You log in from another PC".to_owned(),
+                    ),
+                ];
+                let pick = window::list("", &items, edition)?;
+                if let Some(i) = pick.filter(|i| *i != edition) {
+                    edition = i;
+                    for g in &mut groups {
+                        let on = match g.name.as_str() {
+                            "Desktop" => edition == 0,
+                            "Server" => edition == 1,
+                            _ => continue,
+                        };
+                        g.items.iter_mut().for_each(|p| p.on = on);
+                    }
+                }
+                pick.is_some()
+            }
+            2 => {
                 page(
                     "Where should ReviveOS go?",
                     "Nothing is changed until the last step.",
@@ -311,7 +339,7 @@ fn questions() -> Result<Option<Answers>> {
                 place = pick.unwrap_or(place);
                 pick.is_some()
             }
-            2 => {
+            3 => {
                 page("Keyboard", "");
                 let items = keyboards
                     .iter()
@@ -327,7 +355,7 @@ fn questions() -> Result<Option<Answers>> {
                 }
                 pick.is_some()
             }
-            3 => {
+            4 => {
                 page("Time zone", "Type a city or country.");
                 let items = zones.iter().map(|z| (z.1.clone(), z.2.clone())).collect();
                 let guess = keyboards[keyboard].get(2).copied().unwrap_or_default();
@@ -338,7 +366,7 @@ fn questions() -> Result<Option<Answers>> {
                 zone = pick.or(zone);
                 pick.is_some()
             }
-            4 => {
+            5 => {
                 page("Your account", "");
                 window::form(&mut fields, |f| {
                     let rule = "use a-z, 0-9 and -, starting with a letter";
@@ -357,7 +385,7 @@ fn questions() -> Result<Option<Answers>> {
                     }
                 })?
             }
-            5 => {
+            6 => {
                 page("Packages", "You can add and remove these later with pkg.");
                 window::chooser(&mut groups)?
             }
@@ -370,6 +398,7 @@ fn questions() -> Result<Option<Answers>> {
                     .sum();
                 let zone = zone.map_or("UTC", |z| zones[z].1.as_str());
                 for (name, value) in [
+                    ("Edition", ["Home", "Server"][edition].to_owned()),
                     ("Disk", p.label.clone()),
                     ("Keyboard", keyboards[keyboard][1].to_owned()),
                     ("Time zone", zone.to_owned()),
@@ -422,6 +451,7 @@ fn questions() -> Result<Option<Answers>> {
         timezone: zone.map_or_else(utc, |z| zones[z].0.clone()),
         keymap: keyboards[keyboard][0].to_owned(),
         server: String::new(),
+        headless: edition == 1,
         extras: groups
             .into_iter()
             .flat_map(|g| g.items)
@@ -713,6 +743,11 @@ pub fn install(a: &Answers) -> Result<()> {
     system.set_current(1)?;
     let fish = v.apps.iter().any(|a| a.name == "fish");
     settings(target, a, &root_id, &boot_id, fish)?;
+    if a.headless && v.apps.iter().any(|a| a.name == "openssh") {
+        let on = target.join("etc/systemd/system/multi-user.target.wants");
+        fs::create_dir_all(&on)?;
+        std::os::unix::fs::symlink("/run/systemd/system/sshd.service", on.join("sshd.service"))?;
+    }
 
     window::step(4);
     say!("Writing the boot files...");

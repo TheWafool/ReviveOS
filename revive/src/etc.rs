@@ -113,6 +113,13 @@ fn files() -> Vec<(&'static str, Kind)> {
         ("pam.d/login", pam(true, "auth requisite pam_nologin.so\n")),
         ("pam.d/systemd-user", pam(true, "")),
         ("pam.d/greetd", pam(true, "auth requisite pam_nologin.so\n")),
+        ("pam.d/sshd", pam(true, "auth requisite pam_nologin.so\n")),
+        (
+            "ssh/sshd_config",
+            text(
+                "# Remote login. Off unless this is a server: sudo systemctl enable --now sshd\nPermitRootLogin no\nUsePAM yes\nMaxAuthTries 4\nLoginGraceTime 30\nPrintMotd no\nAcceptEnv LANG LC_*\nSubsystem sftp internal-sftp\n# With a key in ~/.ssh/authorized_keys, \"no\" here is safer.\nPasswordAuthentication yes\n",
+            ),
+        ),
         ("pam.d/polkit-1", pam(false, "")),
         ("pam.d/revive-lock", pam(false, "")),
         (
@@ -425,6 +432,11 @@ pub fn add_units(run: &Path) -> Result<()> {
         symlink(unit, link)?;
     }
     // A drive that is not there should not hold up the start or the shutdown for long.
+    // Only runs where it was turned on, as the installer does for a server.
+    fs::write(
+        run.join("systemd/system/sshd.service"),
+        "[Unit]\nDescription=Remote login (SSH)\nAfter=network.target\nConditionPathExists=/run/current-system/sw/bin/sshd\n\n[Service]\nExecStartPre=/run/current-system/sw/bin/mkdir -p -m 755 /var/empty\nExecStartPre=/run/current-system/sw/bin/ssh-keygen -A\nExecStart=/run/current-system/sw/bin/sshd -D -e -f /etc/ssh/sshd_config\nExecReload=/run/current-system/sw/bin/kill -HUP $MAINPID\nKillMode=process\nRestart=on-failure\nOOMScoreAdjust=-900\n\n[Install]\nWantedBy=multi-user.target\n",
+    )?;
     let conf = run.join("systemd/system.conf.d");
     fs::create_dir_all(&conf)?;
     fs::write(
@@ -435,7 +447,7 @@ pub fn add_units(run: &Path) -> Result<()> {
     fs::create_dir_all(&users)?;
     fs::write(
         users.join("revive.conf"),
-        "g networkmanager - -\ng wpa_supplicant - -\ng systemd-journal - -\n",
+        "g networkmanager - -\ng wpa_supplicant - -\ng systemd-journal - -\nu sshd - \"Remote login\" /var/empty\n",
     )?;
     let tmp = run.join("tmpfiles.d");
     fs::create_dir_all(&tmp)?;

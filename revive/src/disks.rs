@@ -35,7 +35,10 @@ pub fn size_of(dev: &Path) -> u64 {
 
 /// Whole disks that could hold a system. Leaves out the drive we started from.
 pub fn disks() -> Vec<Disk> {
-    let own = medium().map(|m| m.dev);
+    let own = medium().map(|m| m.dev).or_else(|| {
+        let s = crate::kit::stick()?;
+        Some(split_partition(&s.dev).map_or_else(|_| s.dev.to_string_lossy().into_owned(), |d| d.0))
+    });
     block_devices()
         .into_iter()
         .filter_map(|d| {
@@ -171,7 +174,7 @@ pub struct Medium {
 }
 
 /// Finds the start and length, in bytes, of EFI partitions in a GPT.
-fn efi_areas(dev: &Path) -> Vec<(u64, u64)> {
+pub fn efi_areas(dev: &Path) -> Vec<(u64, u64)> {
     const EFI: [u8; 16] = [
         0x28, 0x73, 0x2a, 0xc1, 0x1f, 0xf8, 0xd2, 0x11, 0xba, 0x4b, 0x00, 0xa0, 0xc9, 0x3e, 0xc9,
         0x3b,
@@ -203,7 +206,7 @@ fn efi_areas(dev: &Path) -> Vec<(u64, u64)> {
 }
 
 /// The label of a FAT filesystem at an offset.
-fn fat_label(dev: &Path, offset: u64) -> Option<String> {
+pub fn fat_label(dev: &Path, offset: u64) -> Option<String> {
     let mut b = [0u8; 512];
     File::open(dev).ok()?.read_exact_at(&mut b, offset).ok()?;
     let at = if &b[0x52..0x57] == b"FAT32" {
@@ -233,6 +236,12 @@ pub fn medium() -> Option<Medium> {
 pub fn rescue_image() -> Result<Vec<u8>> {
     if let Some(m) = medium() {
         let dev = sys::loop_device(Path::new(&m.dev), m.offset, m.size)?;
+        let at = Mounted::new(dev, "/run/medium", "vfat", sys::RDONLY, "")?;
+        return fs::read(at.0.join("EFI/BOOT/BOOTX64.EFI")).context("reading the rescue system");
+    }
+    // Started through the menu of a repair stick, where our ISO is a file.
+    if let Some((file, offset, size)) = crate::kit::stick().and_then(|s| crate::kit::image(&s.at)) {
+        let dev = sys::loop_device(&file, offset, size)?;
         let at = Mounted::new(dev, "/run/medium", "vfat", sys::RDONLY, "")?;
         return fs::read(at.0.join("EFI/BOOT/BOOTX64.EFI")).context("reading the rescue system");
     }

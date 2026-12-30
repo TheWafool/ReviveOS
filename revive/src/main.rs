@@ -2,8 +2,8 @@
 //! packages, installing and repairing. Its name decides which part runs.
 
 use revive::{
-    activate, addon, auto, boot, closed, desktop, guard, init, modules, net, pkg, repair, screen,
-    setup, splash, sys, ui, version,
+    activate, addon, auto, boot, closed, desktop, guard, init, kit, modules, net, pkg, repair,
+    screen, setup, splash, sys, ui, version,
 };
 use std::path::Path;
 
@@ -80,6 +80,7 @@ fn main() {
             }
             Some(("session", _)) => desktop::session(),
             Some(("desk", r)) => desktop::run(r),
+            Some(("kit", r)) => kit::main(r),
             Some(("addon", r)) => addon::main(r),
             Some(("app", r)) => desktop::app(r),
             Some(("make-version", r)) => {

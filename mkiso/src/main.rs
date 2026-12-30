@@ -159,7 +159,11 @@ fn in_rescue(path: &str) -> bool {
         "net/rfkill/",
         "fs/nls/",
     ];
-    const NAMES: [&str; 29] = [
+    const NAMES: [&str; 33] = [
+        "xts",
+        "hfs",
+        "hfsplus",
+        "algif_skcipher",
         "btrfs",
         "vfat",
         "fat",
