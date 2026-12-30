@@ -33,8 +33,8 @@ Scope {
                 bottom: true
             }
             margins {
-                right: 12
-                bottom: 12
+                right: Theme.gap
+                bottom: Theme.gap
             }
             implicitWidth: 440
             implicitHeight: box.implicitHeight + 32
@@ -44,8 +44,8 @@ Scope {
             Rectangle {
                 anchors.fill: parent
                 radius: Theme.round
-                color: Theme.ink
-                border.color: Theme.well
+                color: Theme.panel
+                border.color: Theme.edge
 
                 Column {
                     id: box
@@ -86,12 +86,12 @@ Scope {
                                 spacing: 6
                                 Press {
                                     text: "Close"
-                                    back: Theme.well
+                                    back: Theme.raised
                                     onPressed: me.tell("end", row.modelData.id)
                                 }
                                 Press {
                                     text: "Go on"
-                                    back: Theme.well
+                                    back: Theme.raised
                                     onPressed: me.tell("continue", row.modelData.id)
                                 }
                             }
@@ -108,13 +108,13 @@ Scope {
                         Press {
                             visible: me.state.asking
                             text: "Close the greedy ones"
-                            back: Theme.well
+                            back: Theme.raised
                             onPressed: me.tell("end-greedy")
                         }
                         Press {
                             visible: me.state.paused.length === 0
                             text: "OK"
-                            back: Theme.well
+                            back: Theme.raised
                             onPressed: me.tell("ok")
                         }
                     }

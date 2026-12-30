@@ -28,7 +28,7 @@ in
   };
   # Installed as one package, "revive-desktop". Our own files are in revive/desktop.
   desktop = map path ([
-    p.labwc p.xwayland p.quickshell p.greetd p.foot p.wl-clipboard p.grim p.slurp
+    p.labwc p.xwayland p.quickshell p.greetd p.foot p.wl-clipboard p.grim p.slurp p.fuse3.bin
     p.mesa p.intel-media-driver p.libva-utils
     p.pipewire p.wireplumber p.rtkit p.alsa-ucm-conf p.bluez
     p.polkit p.polkit.out p.upower p.udisks p.xdg-utils

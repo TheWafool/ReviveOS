@@ -7,7 +7,9 @@ store: solid, plain, a bit friendly. Dials: variance 4, motion 2, density 5.
 | Name | Hex | Use |
 |---|---|---|
 | Teal | `#093A42` | The screen behind everything. Never near-black |
-| Ink | `#06181D` | The solid sheet that holds the content |
+| Ink | `#06181D` | Text screen: the solid sheet that holds the content. Desktop: the darkest strip |
+| Panel | `#0A242A` | Desktop: taskbar, menus, windows, with a thin `#1D4E58` edge |
+| Raised / Hover | `#123A43` / `#1A4B56` | Desktop: fields and switches / what the mouse or keyboard is on |
 | Well | `#0F424B` | Text fields, step list, buttons that are not selected |
 | Pulse | `#24849A` | The heartbeat line, small lines |
 | Main | `#1CB0C4` | What is selected: a full bar with ink text on it |
@@ -21,8 +23,8 @@ One family: **Atkinson Hyperlegible** (Braille Institute, OFL). *Mono* Medium on
 and in terminals, *Next* in the desktop (Regular for text, SemiBold for titles). No second font.
 
 ## Shape
-Flat and solid. Areas are told apart by their fill, not by thin outlines. Desktop corners: 8 px on
-windows, 4 px on controls. Shadows only under windows and menus.
+**Text screen:** flat and solid, areas told apart by their fill.
+**Desktop:** flat and rounded, after the bubble R. Panels float 8 px from the edges with 16 px corners, windows have 12 px, controls 10 px. One thin edge line and a shadow, no blur, no gradients. The bright Main color is only for what is switched on, the open desktop and the app in use; a hovered or chosen item just gets lighter. Wallpaper: rings growing out of the R.
 
 ## Motion
 The startup logo, and things that really move. No fades on menus, nothing longer than 150 ms.

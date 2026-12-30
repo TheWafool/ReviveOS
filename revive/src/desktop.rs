@@ -11,29 +11,8 @@ use std::process::Command;
 pub const PACKAGE: &str = "revive-desktop";
 const HERE: &str = "/run/current-system/desktop";
 
-macro_rules! ours {
-    ($($name:literal),* $(,)?) => {
-        [$(($name, include_bytes!(concat!("../desktop/", $name)).as_slice())),*]
-    };
-}
-
-const FILES: [(&str, &[u8]); 15] = ours![
-    "Theme.qml",
-    "Label.qml",
-    "Press.qml",
-    "Taskbar.qml",
-    "StartMenu.qml",
-    "Choke.qml",
-    "shell.qml",
-    "login.qml",
-    "logo.svg",
-    "start.svg",
-    "wallpaper.svg",
-    "labwc/rc.xml",
-    "labwc/themerc-override",
-    "labwc/autostart",
-    "login/rc.xml",
-];
+/// Everything in revive/desktop, by name.
+const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/desktop.rs"));
 
 pub fn write(dir: &Path) -> Result<()> {
     for (name, data) in FILES {
@@ -41,7 +20,6 @@ pub fn write(dir: &Path) -> Result<()> {
         fs::create_dir_all(to.parent().unwrap_or(dir))?;
         fs::write(&to, data)?;
     }
-    fs::write(dir.join("login/autostart"), "exec revive desk login\n")?;
     fs::write(
         dir.join("greetd.toml"),
         format!(
@@ -130,7 +108,9 @@ pub fn add_units(run: &Path) -> Result<()> {
 
 /// Starts the desktop for the user who just logged in.
 pub fn session() -> Result<()> {
+    let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
     let done = Command::new("labwc")
+        .env("XDG_DATA_DIRS", format!("{data}:{HERE}/data"))
         .args(["-m", "-C", &format!("{HERE}/labwc")])
         .env("XDG_CURRENT_DESKTOP", "Revive:wlroots")
         .env("XDG_SESSION_TYPE", "wayland")
@@ -206,13 +186,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_file_is_included() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("desktop");
-        for e in fs::read_dir(dir).unwrap() {
-            let name = e.unwrap().file_name().into_string().unwrap();
-            if name.ends_with(".qml") || name.ends_with(".svg") {
-                assert!(FILES.iter().any(|(n, _)| *n == name), "{name} is missing");
-            }
+    fn files_are_included() {
+        for want in ["shell.qml", "login.qml", "labwc/rc.xml", "login/autostart"] {
+            assert!(FILES.iter().any(|(n, _)| *n == want), "{want} is missing");
         }
     }
 }

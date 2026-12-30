@@ -16,7 +16,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + 24
     implicitHeight: 36
     radius: Theme.control
-    color: on ? Theme.main : mouse.containsMouse || activeFocus ? Theme.well : back
+    color: on ? Theme.main : mouse.containsMouse || activeFocus ? Theme.hover : back
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: text

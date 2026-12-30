@@ -1,11 +1,12 @@
 <?xml version="1.0"?>
 <labwc_config>
-  <core><gap>0</gap><xwaylandPersistence>no</xwaylandPersistence></core>
+  <core><gap>8</gap><xwaylandPersistence>no</xwaylandPersistence></core>
   <placement><policy>cascade</policy></placement>
   <theme>
-    <cornerRadius>8</cornerRadius>
+    <name>Revive</name>
+    <cornerRadius>12</cornerRadius>
     <dropShadows>yes</dropShadows>
-    <titlebar><layout>icon:iconify,max,close</layout></titlebar>
+    <titlebar><layout>:iconify,max,close</layout></titlebar>
     <font place="ActiveWindow"><name>Atkinson Hyperlegible Next</name><size>11</size><weight>semibold</weight></font>
     <font place="InactiveWindow"><name>Atkinson Hyperlegible Next</name><size>11</size><weight>semibold</weight></font>
     <font place="OnScreenDisplay"><name>Atkinson Hyperlegible Next</name><size>12</size></font>

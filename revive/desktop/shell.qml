@@ -6,12 +6,23 @@ import Quickshell.Wayland
 ShellRoot {
     id: root
 
-    property bool menu: false
+    // The open panel: "start", "quick" or none.
+    property string panel
+
+    function toggle(what: string): void {
+        panel = panel === what ? "" : what;
+    }
 
     IpcHandler {
         target: "start"
         function toggle(): void {
-            root.menu = !root.menu;
+            root.toggle("start");
+        }
+        function edit(): void {
+            root.toggle("edit");
+        }
+        function quick(): void {
+            root.toggle("quick");
         }
     }
 
@@ -40,8 +51,8 @@ ShellRoot {
     Variants {
         model: Quickshell.screens
         Taskbar {
-            menu: root.menu
-            onStart: root.menu = !root.menu
+            panel: root.panel
+            onToggle: what => root.toggle(what)
         }
     }
     // The guard spares the app in use, so it has to know which one that is.
@@ -59,9 +70,27 @@ ShellRoot {
     }
     Choke {}
     LazyLoader {
-        active: root.menu
+        active: root.panel === "start"
         StartMenu {
-            onDone: root.menu = false
+            onDone: root.panel = ""
+        }
+    }
+    LazyLoader {
+        active: root.panel === "calendar"
+        Calendar {
+            onDone: root.panel = ""
+        }
+    }
+    LazyLoader {
+        active: root.panel === "edit"
+        EditBar {
+            onDone: root.panel = ""
+        }
+    }
+    LazyLoader {
+        active: root.panel === "quick"
+        Quick {
+            onDone: root.panel = ""
         }
     }
 }

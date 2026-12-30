@@ -3,7 +3,7 @@
 
 use revive::{
     activate, auto, boot, closed, desktop, guard, init, modules, net, pkg, repair, screen, setup,
-    splash, sys, ui,
+    splash, sys, ui, version,
 };
 use std::path::Path;
 
@@ -79,6 +79,10 @@ fn main() {
             }
             Some(("session", _)) => desktop::session(),
             Some(("desk", r)) => desktop::run(r),
+            Some(("make-version", r)) => {
+                version::System::new(r.first().map_or("/", String::as_str))
+                    .make_from(std::io::stdin())
+            }
             Some(("inside", r)) => closed::enter(r),
             Some(("guard", _)) => guard::run(),
             Some(("choke", r)) => guard::send(r),

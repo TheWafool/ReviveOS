@@ -3,6 +3,7 @@
 
 use crate::catalog::Base;
 use crate::store::{self, Store, write_atomic};
+use crate::sys;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -128,6 +129,26 @@ impl System {
 
     /// Writes a new version's folder. Its packages must already be in the store.
     pub fn create(&self, v: &Version, tool: &Path) -> Result<()> {
+        let own = Path::new("/proc/self/exe");
+        if fs::read(tool).ok() == fs::read(own).ok() {
+            return self.make(v, tool);
+        }
+        // Only a version's own program knows how it is made up. This also shows that the
+        // program works before anything depends on it.
+        let tool = tool.to_string_lossy();
+        let root = self.root.to_string_lossy();
+        sys::feed(&tool, &["make-version", &root], &serde_json::to_string(v)?)
+            .context("the new version could not be made")?;
+        Ok(())
+    }
+
+    pub fn make_from(&self, input: impl std::io::Read) -> Result<()> {
+        let v: Version = serde_json::from_reader(input).context("reading the new version")?;
+        self.make(&v, Path::new("/proc/self/exe"))
+    }
+
+    /// `create`, for a version that uses this program itself.
+    pub fn make(&self, v: &Version, tool: &Path) -> Result<()> {
         let tmp = self.versions().join(format!(".new-{}", v.number));
         store::remove(&tmp)?;
         fs::create_dir_all(&tmp)?;
@@ -480,13 +501,13 @@ mod tests {
         let (sys, base) = fake();
         let tool = sys.root.join("tool");
         fs::write(&tool, "x").unwrap();
-        sys.create(&version(1, &base, vec![]), &tool).unwrap();
+        sys.make(&version(1, &base, vec![]), &tool).unwrap();
         let app = App {
             name: "b".into(),
             version: "1".into(),
             paths: vec!["/nix/store/b".into()],
         };
-        sys.create(&version(2, &base, vec![app]), &tool).unwrap();
+        sys.make(&version(2, &base, vec![app]), &tool).unwrap();
         sys.set_current(2).unwrap();
         assert_eq!(sys.current().unwrap().number, 2);
         let link = |p: &str| fs::read_link(sys.dir(2).join(p)).unwrap();

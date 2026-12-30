@@ -22,7 +22,13 @@ Singleton {
     readonly property int small: 13
     readonly property int title: 20
 
-    readonly property int bar: 46
-    readonly property int round: 8
-    readonly property int control: 4
+    // Surfaces on top of the wallpaper, darkest at the back.
+    readonly property color panel: "#0A242A"
+    readonly property color raised: "#123A43"
+    readonly property color hover: "#1A4B56"
+    readonly property color edge: "#1D4E58"
+
+    readonly property int gap: 8
+    readonly property int round: 16
+    readonly property int control: 10
 }
