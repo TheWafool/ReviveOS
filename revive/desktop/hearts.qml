@@ -173,7 +173,8 @@ ShellRoot {
                 required property var modelData
                 readonly property var off: [[0, 0.62], [-0.85, 0], [0, -0.62], [0.85, 0]][modelData.by]
                 x: (win.roomWide - width) / 2 + off[0] * width
-                y: (win.roomHigh - win.cardHigh - 40 - height) / 2 + 20 + off[1] * height * 0.6
+                // Halfway between the player across and your own cards.
+                y: (34 + win.cardWide * 0.87 + win.roomHigh - win.cardHigh - 28 - height) / 2 + off[1] * height * 0.52
                 width: win.cardWide
                 height: win.cardHigh
                 source: "games/cards/" + modelData.s + modelData.r + ".svg"

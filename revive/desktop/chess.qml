@@ -142,8 +142,12 @@ ShellRoot {
             if (r.error)
                 return console.warn(r.error);
             if (r.plays) {
+                // The piece you have just picked up stays picked up.
+                const mine = from, drawn = marks;
                 if (thinking)
                     play(r.plays);
+                from = mine;
+                marks = drawn;
                 return;
             }
             now = r;

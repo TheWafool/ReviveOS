@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """mouse.py VM STEP...: uses the mouse of a test PC (1280x800). Steps: X,Y (go there), click, right,
-down, up (for dragging), wait."""
+down, up (for dragging), rdown, rup (the same with the right button), wait."""
 import json, socket, sys, time
 from pathlib import Path
 s = socket.socket(socket.AF_UNIX); s.connect(str(Path.home() / ".cache/reviveos/vm" / sys.argv[1] / "qmp")); f = s.makefile("rw")
@@ -23,5 +23,6 @@ def button(name, down):
 for a in sys.argv[2:]:
     if a == "wait": time.sleep(0.6)
     elif a in ("down", "up"): button("left", a == "down")
+    elif a in ("rdown", "rup"): button("right", a == "rdown")
     elif a in ("click", "right"): button("left" if a == "click" else a, True); button("left" if a == "click" else a, False); time.sleep(0.15)
     else: go(*map(int, a.split(",")))
