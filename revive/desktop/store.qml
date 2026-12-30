@@ -1,3 +1,6 @@
+// Drawn without the graphics driver: less than half the memory, and bad drivers cannot break it.
+// Apps started from here do not inherit this.
+//@ pragma Env QT_QUICK_BACKEND=software
 //@ pragma AppId revive-store
 import QtQuick
 import Quickshell

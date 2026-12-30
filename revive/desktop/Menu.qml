@@ -12,8 +12,17 @@ PopupWindow {
     function show(item: Item, list: var): void {
         entries = list;
         anchor.item = item;
+        at = -1;
         visible = true;
+        keys.forceActiveFocus();
     }
+    function start(i: int): void {
+        const act = entries[i]?.[1];
+        visible = false;
+        act?.();
+    }
+    // The line the arrow keys are on.
+    property int at: -1
 
     readonly property bool below: !up || Settings.look.place === "top"
     anchor.edges: (below ? Edges.Bottom : Edges.Top) | Edges.Left
@@ -30,6 +39,14 @@ PopupWindow {
         radius: 6
         color: Theme.panel
         border.color: "#021217"
+        Item {
+            id: keys
+            focus: true
+            Keys.onEscapePressed: me.visible = false
+            Keys.onUpPressed: me.at = (me.at < 1 ? me.entries.length : me.at) - 1
+            Keys.onDownPressed: me.at = (me.at + 1) % me.entries.length
+            Keys.onReturnPressed: me.start(me.at)
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -49,10 +66,11 @@ PopupWindow {
                 Rectangle {
                     id: line
                     required property var modelData
+                    required property int index
                     width: list.width
                     height: 36
                     radius: 4
-                    color: mouse.containsMouse ? Theme.hover : "transparent"
+                    color: mouse.containsMouse || me.at === index ? Theme.hover : "transparent"
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData[0]
                     Label {
@@ -65,11 +83,7 @@ PopupWindow {
                         id: mouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: {
-                            const act = line.modelData[1];
-                            me.visible = false;
-                            act();
-                        }
+                        onClicked: me.start(line.index)
                     }
                 }
             }
