@@ -26,6 +26,17 @@ in
       p.dbus p.networkmanager p.wpa_supplicant p.linux-pam p.curl.bin p.man-db p.wireless-regdb
     ]);
   };
+  # Installed as one package, "revive-desktop". Our own files are in revive/desktop.
+  desktop = map path ([
+    p.labwc p.xwayland p.quickshell p.greetd p.foot p.wl-clipboard p.grim p.slurp
+    p.mesa p.intel-media-driver p.libva-utils
+    p.pipewire p.wireplumber p.rtkit p.alsa-ucm-conf p.bluez
+    p.polkit p.polkit.out p.upower p.udisks p.xdg-utils
+    p.xdg-desktop-portal p.xdg-desktop-portal-wlr p.xdg-desktop-portal-gtk
+    p.kdePackages.breeze-icons p.adwaita-icon-theme p.hicolor-icon-theme
+    p.fontconfig p.atkinson-hyperlegible-next p.atkinson-hyperlegible-mono
+    p.noto-fonts p.noto-fonts-color-emoji p.noto-fonts-cjk-sans
+  ]);
   rescue = {
     kernel = path rescueKernel;
     modules = path rescueKernel.modules;

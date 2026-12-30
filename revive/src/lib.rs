@@ -4,6 +4,7 @@ pub mod boot;
 pub mod catalog;
 pub mod closed;
 pub mod config;
+pub mod desktop;
 pub mod disks;
 pub mod etc;
 pub mod init;

@@ -45,7 +45,10 @@ fn files() -> Vec<(&'static str, Kind)> {
                 ),
             ),
         ),
-        ("issue", text("\nReviveOS \\r (\\l)\n\n")),
+        (
+            "issue",
+            Kind::File(0o644, format!("\nReviveOS {version}\n\n")),
+        ),
         ("hosts", text("127.0.0.1 localhost\n::1 localhost\n")),
         (
             "nsswitch.conf",
@@ -109,6 +112,22 @@ fn files() -> Vec<(&'static str, Kind)> {
         ),
         ("pam.d/login", pam(true, "auth requisite pam_nologin.so\n")),
         ("pam.d/systemd-user", pam(true, "")),
+        ("pam.d/greetd", pam(true, "auth requisite pam_nologin.so\n")),
+        ("pam.d/polkit-1", pam(false, "")),
+        (
+            "polkit-1/rules.d/10-revive.rules",
+            text(
+                "// Whoever may use sudo may also approve changes in windows.\npolkit.addAdminRule(function(action, subject) { return [\"unix-group:wheel\"]; });\n",
+            ),
+        ),
+        (
+            "fonts/fonts.conf",
+            text(include_str!("../desktop/fonts.conf")),
+        ),
+        (
+            "xdg/foot/foot.ini",
+            text(include_str!("../desktop/foot.ini")),
+        ),
         ("pam.d/sudo", pam(false, "")),
         ("pam.d/su", pam(false, "auth sufficient pam_rootok.so\n")),
         ("pam.d/passwd", pam(false, "")),

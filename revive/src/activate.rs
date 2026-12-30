@@ -9,7 +9,7 @@ use std::path::Path;
 
 /// Programs that must run as root for everyone. Packages cannot carry that right,
 /// so copies are made in memory at every start.
-const ROOT_PROGRAMS: [&str; 12] = [
+const ROOT_PROGRAMS: [&str; 14] = [
     "sudo",
     "su",
     "passwd",
@@ -22,6 +22,8 @@ const ROOT_PROGRAMS: [&str; 12] = [
     "newgidmap",
     "chsh",
     "fusermount3",
+    "pkexec",
+    "../lib/polkit-1/polkit-agent-helper-1",
 ];
 
 /// Usual places programs expect things, all leading into the current version.
@@ -82,7 +84,7 @@ fn root_programs(sys: &System, number: u32) -> Result<()> {
     for name in ROOT_PROGRAMS {
         let from = sys.dir(number).join("sw/bin").join(name);
         if let Some(real) = sys.real(&from) {
-            let to = bin.join(name);
+            let to = bin.join(store::base_name(name));
             fs::copy(&real, &to)?;
             fs::set_permissions(&to, fs::Permissions::from_mode(0o4555))?;
         }
@@ -108,6 +110,10 @@ fn runtime_links(sys: &System, number: u32) -> Result<()> {
             fs::create_dir_all(dir)?;
         }
         relink(&from.join(name), link)?;
+    }
+    let drivers = Path::new("/run/current-system/graphics");
+    if drivers.exists() {
+        relink(drivers, Path::new("/run/opengl-driver"))?;
     }
     Ok(())
 }

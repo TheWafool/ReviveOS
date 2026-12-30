@@ -2,7 +2,7 @@
 //! packages, installing and repairing. Its name decides which part runs.
 
 use revive::{
-    activate, auto, boot, init, modules, net, pkg, repair, screen, setup, splash, sys, ui,
+    activate, auto, boot, desktop, init, modules, net, pkg, repair, screen, setup, splash, sys, ui,
 };
 use std::path::Path;
 
@@ -76,6 +76,8 @@ fn main() {
                 }
                 Ok(())
             }
+            Some(("session", _)) => desktop::session(),
+            Some(("desk", r)) => desktop::run(r),
             Some(("rescue-start", _)) => init::rescue_start(),
             Some(("rescue-shell", _)) => init::rescue_shell(),
             Some(("hotplug", _)) => modules::hotplug(Path::new("/")),

@@ -159,6 +159,28 @@ impl System {
         self.merge(&find("etc/xdg"), &sw.join("etc/xdg"), &[])?;
         self.merge(&find("lib/locale"), &sw.join("lib/locale"), &[])?;
         self.merge(&find("lib/firmware"), &sw.join("lib/firmware"), &[])?;
+        self.merge(&find("lib/polkit-1"), &sw.join("lib/polkit-1"), &[])?;
+        if v.apps.iter().any(|a| a.name == crate::desktop::PACKAGE) {
+            // Graphics drivers. Every program looks for them in /run/opengl-driver.
+            let has = |p: &&String, sub: &str| {
+                let dir = Path::new(p.as_str()).join(sub);
+                self.real(&dir).is_some()
+            };
+            let drivers: Vec<PathBuf> = all
+                .iter()
+                .filter(|p| has(p, "lib/dri") || has(p, "share/vulkan/icd.d"))
+                .map(PathBuf::from)
+                .collect();
+            for sub in ["lib", "share"] {
+                let dirs: Vec<PathBuf> = drivers
+                    .iter()
+                    .map(|d| d.join(sub))
+                    .filter(|d| self.real(d).is_some())
+                    .collect();
+                self.merge(&dirs, &tmp.join("graphics").join(sub), &[])?;
+            }
+            crate::desktop::write(&tmp.join("desktop"))?;
+        }
 
         // Everything systemd and udev read at runtime, gathered from all packages.
         let run = tmp.join("run");
@@ -194,6 +216,9 @@ impl System {
             self.merge(&dirs, &run.join(to), &["README"])?;
         }
         crate::etc::add_units(&run)?;
+        if tmp.join("desktop").exists() {
+            crate::desktop::add_units(&run)?;
+        }
 
         symlink(&v.base.systemd, tmp.join("systemd"))?;
         symlink(&v.base.kernel, tmp.join("kernel"))?;

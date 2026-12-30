@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><gap>0</gap><xwaylandPersistence>no</xwaylandPersistence></core>
+  <placement><policy>cascade</policy></placement>
+  <theme>
+    <cornerRadius>8</cornerRadius>
+    <dropShadows>yes</dropShadows>
+    <titlebar><layout>icon:iconify,max,close</layout></titlebar>
+    <font place="ActiveWindow"><name>Atkinson Hyperlegible Next</name><size>11</size><weight>semibold</weight></font>
+    <font place="InactiveWindow"><name>Atkinson Hyperlegible Next</name><size>11</size><weight>semibold</weight></font>
+    <font place="OnScreenDisplay"><name>Atkinson Hyperlegible Next</name><size>12</size></font>
+  </theme>
+  <desktops number="4"><popupTime>0</popupTime><prefix></prefix></desktops>
+  <snapping><range>12</range><topMaximize>yes</topMaximize><overlay enabled="yes"/></snapping>
+  <keyboard>
+    <default/>
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="revive desk start"/></keybind>
+    <keybind key="W-Return"><action name="Execute" command="revive desk terminal"/></keybind>
+    <keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>
+    <keybind key="W-Left"><action name="ToggleSnapToEdge" direction="left"/></keybind>
+    <keybind key="W-Right"><action name="ToggleSnapToEdge" direction="right"/></keybind>
+    <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
+    <keybind key="W-Down"><action name="Iconify"/></keybind>
+    <keybind key="W-1"><action name="GoToDesktop" to="1"/></keybind>
+    <keybind key="W-2"><action name="GoToDesktop" to="2"/></keybind>
+    <keybind key="W-3"><action name="GoToDesktop" to="3"/></keybind>
+    <keybind key="W-4"><action name="GoToDesktop" to="4"/></keybind>
+    <keybind key="W-S-1"><action name="SendToDesktop" to="1"/></keybind>
+    <keybind key="W-S-2"><action name="SendToDesktop" to="2"/></keybind>
+    <keybind key="W-S-3"><action name="SendToDesktop" to="3"/></keybind>
+    <keybind key="W-S-4"><action name="SendToDesktop" to="4"/></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"/></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"/></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/></keybind>
+  </keyboard>
+  <mouse><default/></mouse>
+  <libinput><device category="touchpad"><naturalScroll>yes</naturalScroll><tap>yes</tap></device></libinput>
+</labwc_config>

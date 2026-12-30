@@ -1,0 +1,2 @@
+<?xml version="1.0"?>
+<labwc_config><core><xwaylandPersistence>no</xwaylandPersistence></core><keyboard><keybind key="A-F24"><action name="None"/></keybind></keyboard></labwc_config>

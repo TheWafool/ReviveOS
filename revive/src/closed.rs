@@ -134,7 +134,8 @@ pub fn assemble(store: &mut Store, catalog: &Catalog, p: &Package) -> Result<Vec
     let bin = nix
         .paths
         .iter()
-        .find(|p| store.on_disk(p).join("bin/nix").exists())
+        // A link that only leads somewhere inside that system, so it must not be followed.
+        .find(|p| fs::symlink_metadata(store.on_disk(p).join("bin/nix")).is_ok())
         .context("the tool that assembles packages is incomplete")?;
     crate::say!(
         "Assembling {} on this PC. This can take a few minutes.",

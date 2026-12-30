@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use revive::boot::{self, Cpio, Sections};
-use revive::catalog::{self, Base, Header, Index, Tool};
+use revive::catalog::{self, Base, Header, Index, Package, Tool};
 use revive::modules::{Modules, firmware_for, read_module};
 use revive::{activate, sys};
 use serde_json::Value;
@@ -53,7 +53,16 @@ fn make_catalog(
 ) -> Result<()> {
     let out = Path::new(out);
     fs::create_dir_all(out)?;
-    let base: Base = serde_json::from_value(json(base)?["base"].clone())?;
+    let parts = json(base)?;
+    let desktop = Package {
+        name: revive::desktop::PACKAGE.to_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        about: "The ReviveOS desktop".to_owned(),
+        program: None,
+        paths: serde_json::from_value(parts["desktop"].clone())?,
+        closed: false,
+    };
+    let base: Base = serde_json::from_value(parts["base"].clone())?;
     let sum = sha256(Path::new(tool))?;
     let name = format!("revive-{}", &sum[..12]);
     fs::copy(tool, out.join(&name))?;
@@ -73,6 +82,7 @@ fn make_catalog(
         .map(str::to_owned)
         .collect();
     ensure!(lines.len() > 1, "the package list is empty");
+    lines.push(serde_json::to_string(&desktop)?);
     lines.sort();
     let text = format!("{}\n{}\n", serde_json::to_string(&head)?, lines.join("\n"));
     let file = format!("{id}.zst");
