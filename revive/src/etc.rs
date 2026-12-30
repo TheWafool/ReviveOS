@@ -306,6 +306,10 @@ pub fn add_units(run: &Path) -> Result<()> {
         "revive-boot-ok.service",
         "[Unit]\nDescription=Check that this start worked\nAfter=dbus.service systemd-logind.service NetworkManager.service\nWants=dbus.service systemd-logind.service\nBefore=boot-complete.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/run/current-system/bin/revive boot-ok\n",
     )?;
+    write(
+        "revive-guard.service",
+        "[Unit]\nDescription=Keep the PC usable when memory runs out\n\n[Service]\nExecStart=/run/current-system/bin/revive guard\nRestart=always\nRestartSec=1\nOOMScoreAdjust=-1000\nMemoryMin=32M\nCPUWeight=1000\nIOWeight=1000\n",
+    )?;
     // A new system that ends in emergency mode, or is not up after 5 minutes, goes back too.
     write(
         "emergency.service.d/revive.conf",
@@ -354,6 +358,11 @@ pub fn add_units(run: &Path) -> Result<()> {
         "multi-user.target.wants",
         "revive-boot-ok.service",
         "revive-boot-ok.service",
+    )?;
+    want(
+        "multi-user.target.wants",
+        "revive-guard.service",
+        "revive-guard.service",
     )?;
     want(
         "sysinit.target.wants",

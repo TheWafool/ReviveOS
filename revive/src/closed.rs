@@ -7,6 +7,8 @@ use crate::sys::Mounted;
 use crate::{store, sys};
 use anyhow::{Context, Result, bail, ensure};
 use std::fs;
+use std::io;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -108,8 +110,8 @@ impl Inside {
         let mut c = if self.root == Path::new("/") {
             Command::new(program)
         } else {
-            let mut c = Command::new("chroot");
-            c.arg(&self.root).arg(program);
+            let mut c = Command::new("/proc/self/exe");
+            c.arg("inside").arg(&self.root).arg(program);
             c
         };
         c.args(args).env("HOME", HOME);
@@ -121,10 +123,33 @@ impl Inside {
             return sys::feed(program, args, input);
         }
         let root = self.root.to_string_lossy();
-        let mut all = vec![&*root, program];
+        let mut all = vec!["inside", &*root, program];
         all.extend(args);
-        sys::feed("chroot", &all, input)
+        sys::feed("/proc/self/exe", &all, input)
     }
+}
+
+/// Becomes another program that sees `root` as the whole system. `chroot` is not enough:
+/// Linux does not let a program that was locked in that way build its own sandbox.
+pub fn enter(args: &[String]) -> Result<()> {
+    let [root, program, rest @ ..] = args else {
+        bail!("nothing to run");
+    };
+    // SAFETY: a plain call without pointers.
+    let r = unsafe { libc::unshare(libc::CLONE_NEWNS) };
+    ensure!(
+        r == 0,
+        "making a separate view: {}",
+        io::Error::last_os_error()
+    );
+    let top = Path::new("/");
+    sys::mount("", top, "", libc::MS_REC | libc::MS_PRIVATE, "")?;
+    std::env::set_current_dir(root)?;
+    sys::mount(".", top, "", libc::MS_MOVE, "")?;
+    std::os::unix::fs::chroot(".")?;
+    std::env::set_current_dir("/")?;
+    let e = Command::new(program).args(rest).exec();
+    Err(e).with_context(|| format!("starting {program}"))
 }
 
 /// Builds closed-source packages and returns where they ended up.

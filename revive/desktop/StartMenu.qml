@@ -26,10 +26,9 @@ PanelWindow {
     function open(app: var): void {
         if (!app)
             return;
-        // A slice of its own for every app, so a greedy one can be held back alone.
         const words = app.runInTerminal ? ["foot", ...app.command] : app.command;
         Quickshell.execDetached({
-            command: ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice", "--", ...words],
+            command: ["revive", "desk", "open", app.runInTerminal ? "foot" : app.startupClass || app.id, ...words],
             workingDirectory: app.workingDirectory || Quickshell.env("HOME")
         });
         done();

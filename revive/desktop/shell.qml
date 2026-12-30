@@ -44,6 +44,20 @@ ShellRoot {
             onStart: root.menu = !root.menu
         }
     }
+    // The guard spares the app in use, so it has to know which one that is.
+    FileView {
+        id: focus
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/revive-focus"
+        printErrors: false
+        atomicWrites: true
+    }
+    Connections {
+        target: ToplevelManager
+        function onActiveToplevelChanged(): void {
+            focus.setText((ToplevelManager.activeToplevel?.appId ?? "") + "\n");
+        }
+    }
+    Choke {}
     LazyLoader {
         active: root.menu
         StartMenu {

@@ -7,6 +7,7 @@ pub mod config;
 pub mod desktop;
 pub mod disks;
 pub mod etc;
+pub mod guard;
 pub mod init;
 pub mod logo;
 pub mod modules;

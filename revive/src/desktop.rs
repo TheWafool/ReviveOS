@@ -17,12 +17,13 @@ macro_rules! ours {
     };
 }
 
-const FILES: [(&str, &[u8]); 14] = ours![
+const FILES: [(&str, &[u8]); 15] = ours![
     "Theme.qml",
     "Label.qml",
     "Press.qml",
     "Taskbar.qml",
     "StartMenu.qml",
+    "Choke.qml",
     "shell.qml",
     "login.qml",
     "logo.svg",
@@ -143,19 +144,31 @@ pub fn session() -> Result<()> {
 pub fn run(args: &[String]) -> Result<()> {
     let shell = format!("{HERE}/shell.qml");
     let login = format!("{HERE}/login.qml");
+    let unit;
     let words: Vec<&str> = match args.first().map(String::as_str) {
         Some("shell") => vec!["quickshell", "-p", &shell],
         Some("login") => vec!["quickshell", "-p", &login],
         Some("start") => vec!["quickshell", "-p", &shell, "ipc", "call", "start", "toggle"],
-        Some("terminal") => vec![
-            "systemd-run",
-            "--user",
-            "--scope",
-            "--quiet",
-            "--collect",
-            "--slice=app.slice",
-            "foot",
-        ],
+        // Every app gets a group of its own, so the guard can hold a greedy one back.
+        Some("open") if args.len() > 2 => {
+            let id: String = args[1]
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || "._".contains(*c))
+                .collect();
+            unit = format!("--unit=app-{id}-{}.scope", std::process::id());
+            let mut w = vec![
+                "systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                "--collect",
+                "--slice=app.slice",
+                &unit,
+                "--",
+            ];
+            w.extend(args[2..].iter().map(String::as_str));
+            w
+        }
         _ => bail!("nothing to do"),
     };
     let e = Command::new(words[0]).args(&words[1..]).exec();
